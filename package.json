@@ -65,7 +65,7 @@
 		"@dagrejs/dagre": "^1.1.4",
 		"@mlc-ai/web-llm": "^0.2.89",
 		"@orama/orama": "^3.1.5",
-		"@xyflow/svelte": "^1.7.1",
+		"@xyflow/svelte": "^2.0.3",
 		"html-to-image": "^1.11.13",
 		"marked": "^17.0.3",
 		"prism-themes": "^1.9.0",
