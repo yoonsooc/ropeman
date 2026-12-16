@@ -1,5 +1,6 @@
 from eval.metrics import hit_at_k, paired_bootstrap, recall_at_k, reciprocal_rank
 from eval.swe_qa import build, mentioned_paths, resolve
+from eval.w1_1 import Interval, fold_to_files, preregistration_section, strip_labels, verdict
 
 FILES = {"src/requests/sessions.py", "src/requests/models.py", "tests/test_requests.py"}
 
@@ -54,3 +55,39 @@ def test_paired_bootstrap_is_deterministic_and_brackets_the_mean():
     diff, low, high = first
     assert first == again
     assert low <= diff <= high and diff == 0.5
+
+
+def test_strip_labels_removes_line_leading_field_labels_only():
+    text = (
+        "file: src/a.py\nsymbol: Session.get (method)\nsignature: def get(self, url)\n"
+        "doc: Reads the file: a.py\nimports: os, sys"
+    )
+
+    assert strip_labels(text) == (
+        "src/a.py\nSession.get (method)\ndef get(self, url)\nReads the file: a.py\nos, sys"
+    )
+
+
+def test_fold_to_files_keeps_each_file_at_its_first_rank():
+    assert fold_to_files(["a.py", "a.py", "b.py", "a.py", "c.py"]) == ["a.py", "b.py", "c.py"]
+
+
+def test_preregistration_section_runs_to_the_next_h2():
+    doc = "# T\n\n## Pre-registration\n\nrule\n\n### sub\n\nmore\n\n## Results\n\nx"
+
+    assert preregistration_section(doc) == "## Pre-registration\n\nrule\n\n### sub\n\nmore\n"
+    assert preregistration_section("# T\n\n## Results\n") is None
+
+
+def test_verdict_follows_the_preregistered_rule():
+    above, spans, below = (
+        Interval(0.05, 0.01, 0.09),
+        Interval(0.0, -0.03, 0.03),
+        Interval(-0.05, -0.09, -0.01),
+    )
+    t = lambda recall, rr: {"recall@5": recall, "hit@5": spans, "rr": rr}  # noqa: E731
+
+    assert verdict(t(above, spans), t(spans, spans)) == "explains"
+    assert verdict(t(above, below), t(above, spans)) == "partly explains"
+    assert verdict(t(spans, spans), t(spans, above)) == "partly explains"
+    assert verdict(t(spans, spans), t(spans, spans)) == "does not explain"
