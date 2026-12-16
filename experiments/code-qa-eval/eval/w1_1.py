@@ -5,8 +5,9 @@ A: BM25 indexes chunk text without its field labels (`file:`, `symbol:` ...); ve
 B: chunk ranks are folded into file ranks (each file at its first chunk's rank) before
    scoring, because the gold set is file-level.
 
-Refuses to run unless the report's pre-registration section is committed at HEAD, and
-writes that section's SHA-256 and the call time into the run record.
+Refuses to run unless the report's pre-registration section and the code that measures
+and judges are committed at HEAD. Every attempt, stopped or not, appends a record with
+that section's SHA-256 and the call time to eval/results/W1.1.runs.jsonl.
 
     uv run python -m eval.w1_1 --prereg eval/reports/W1.1.md
 """
@@ -26,11 +27,13 @@ from agent.main import build_service
 from agent.retrieval.bm25 import BM25Retriever
 from agent.service import HYBRID_CANDIDATES, AgentService
 from eval.metrics import hit_at_k, mean, paired_bootstrap, recall_at_k, reciprocal_rank
-from eval.run import DEPTH, SEED, STRATEGIES, K, ensure_indexed, load_goldset
+from eval.run import DEPTH, SEED, STRATEGIES, K, load_goldset
 
 RESULTS = Path("eval/results/W1.1.jsonl")
-RUN_RECORD = Path("eval/results/W1.1.run.json")
-W1_RESULTS = Path("eval/results/W1.jsonl")
+RUN_LOG = Path("eval/results/W1.1.runs.jsonl")
+W1_RESULTS = "eval/results/W1.jsonl"
+# Everything that decides a number or a verdict; must be unchanged from HEAD to run.
+MEASURED_PATHS = ("src", "eval/*.py", "eval/goldset.jsonl", W1_RESULTS)
 # Asking for more chunks than this would also widen hybrid's candidate lists.
 POOL = HYBRID_CANDIDATES
 LABEL = re.compile(r"^(?:file|symbol|signature|badges|doc|methods|imports): ", re.MULTILINE)
@@ -146,12 +149,16 @@ def score(items: list[dict], chunk_paths: dict) -> list[dict]:
 
 
 def w1_mismatches(rows: list[dict]) -> list[str]:
-    """Baseline rows that differ from W1's recorded top 5 or metrics."""
-    w1 = {(r["id"], r["strategy"]): r for r in map(json.loads, W1_RESULTS.open())}
-    return [
+    """Baseline rows that differ from W1's committed top 5 or metrics, or are missing."""
+    committed = git("show", f"HEAD:./{W1_RESULTS}").splitlines()
+    w1 = {(r["id"], r["strategy"]): r for r in map(json.loads, committed)}
+    baseline = {(r["id"], r["strategy"]) for r in rows if r["condition"] == "baseline"}
+    missing = [f"{i}/{s} missing" for i, s in sorted(w1.keys() ^ baseline)]
+    return missing + [
         f"{r['id']}/{r['strategy']}"
         for r in rows
         if r["condition"] == "baseline"
+        and (r["id"], r["strategy"]) in w1
         and (
             r["ranked"][:K] != w1[r["id"], r["strategy"]]["top_paths"]
             or any(r[m] != w1[r["id"], r["strategy"]][m] for m in METRICS)
@@ -175,19 +182,30 @@ def interval(a: list[float], b: list[float]) -> Interval:
     return Interval(*paired_bootstrap(a, b, seed=SEED))
 
 
-def hybrid_beats_vector(t1: dict[str, Interval]) -> bool:
-    """Pre-registered: some decision metric's interval is above 0 and none is below 0."""
-    return any(t1[m].low > 0 for m in DECISION_METRICS) and not any(
-        t1[m].high < 0 for m in DECISION_METRICS
+def above_zero(intervals: dict[str, Interval]) -> bool:
+    """Some decision metric's interval lies above 0 and none lies below 0."""
+    return any(intervals[m].low > 0 for m in DECISION_METRICS) and not any(
+        intervals[m].high < 0 for m in DECISION_METRICS
     )
 
 
 def verdict(t1: dict[str, Interval], t2: dict[str, Interval]) -> str:
-    if hybrid_beats_vector(t1):
+    if above_zero(t1):
         return "explains"
-    if any(t2[m].low > 0 for m in DECISION_METRICS):
+    if above_zero(t2):
         return "partly explains"
     return "does not explain"
+
+
+def explained_by(verdicts: dict[str, str]) -> str:
+    """The pre-registered one-line answer to "A or B?"."""
+    a, b, ab = (verdicts[c] == "explains" for c in ("A", "B", "A+B"))
+    if a or b:
+        return "both" if a and b else ("A" if a else "B")
+    if ab:
+        return "jointly (A+B only)"
+    partly = [c for c in ("A", "B", "A+B") if verdicts[c] == "partly explains"]
+    return f"neither (partly: {', '.join(partly)})" if partly else "neither"
 
 
 def analyse(rows: list[dict]) -> dict:
@@ -199,7 +217,7 @@ def analyse(rows: list[dict]) -> dict:
         tests[condition] = {
             "t1": t1,
             "t2": t2,
-            "hybrid_beats_vector": hybrid_beats_vector(t1),
+            "hybrid_beats_vector": above_zero(t1),
             "verdict": None if condition == "baseline" else verdict(t1, t2),
         }
     effect_of_a = {
@@ -211,7 +229,8 @@ def analyse(rows: list[dict]) -> dict:
         }
         for strategy in ("bm25", "hybrid")
     }
-    return {"tests": tests, "effect_of_a": effect_of_a}
+    verdicts = {c: t["verdict"] for c, t in tests.items() if c != "baseline"}
+    return {"tests": tests, "effect_of_a": effect_of_a, "explained_by": explained_by(verdicts)}
 
 
 def fmt(i: Interval) -> str:
@@ -224,7 +243,8 @@ def report(rows: list[dict], analysis: dict) -> str:
     for condition in CONDITIONS:
         for strategy in STRATEGIES:
             means = [mean(per_question(rows, condition, strategy, m)) for m in METRICS]
-            lines.append(f"| {condition} | {strategy} | " + " | ".join(f"{v:.3f}" for v in means))
+            cells = " | ".join(f"{v:.3f}" for v in means)
+            lines.append(f"| {condition} | {strategy} | {cells} |")
 
     lines += ["", "| condition | test | metric | mean diff | 95% CI | CI excludes 0 |"]
     lines.append("|---|---|---|---|---|---|")
@@ -238,6 +258,7 @@ def report(rows: list[dict], analysis: dict) -> str:
     for condition, test in analysis["tests"].items():
         beats = "yes" if test["hybrid_beats_vector"] else "no"
         lines.append(f"| {condition} | {beats} | {test['verdict'] or '-'} |")
+    lines += ["", f"Which hypothesis explained: **{analysis['explained_by']}**"]
 
     lines += [
         "",
@@ -269,46 +290,65 @@ def report(rows: list[dict], analysis: dict) -> str:
     return "\n".join(lines)
 
 
+def refusal(prereg: Path, section: str | None) -> str | None:
+    if section is None:
+        return f"{prereg} has no Pre-registration section"
+    if preregistration_section(git("show", f"HEAD:./{prereg}")) != section:
+        return "commit the Pre-registration section before running"
+    if git("status", "--porcelain", "--", *MEASURED_PATHS):
+        return f"commit changes under {', '.join(MEASURED_PATHS)} before running"
+    return None
+
+
+def missing_index(service: AgentService, repo_ids: list[str]) -> list[str]:
+    """W1's index is the object under study, so this script never builds one."""
+    return [repo_id for repo_id in repo_ids if not service.store.load_chunks(repo_id)]
+
+
+def vector_changed_by_a(items: list[dict], chunk_paths: dict) -> list[str]:
+    return [
+        item["id"]
+        for item in items
+        if chunk_paths[True, item["id"], "vector"] != chunk_paths[False, item["id"], "vector"]
+    ]
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--prereg", required=True, type=Path)
     prereg = parser.parse_args().prereg
 
     section = preregistration_section(prereg.read_text())
-    if section is None:
-        print(f"{prereg} has no Pre-registration section", file=sys.stderr)
-        return 1
-    committed = preregistration_section(git("show", f"HEAD:./{prereg}"))
-    if committed != section:
-        print("commit the Pre-registration section before running", file=sys.stderr)
+    if reason := refusal(prereg, section):
+        print(reason, file=sys.stderr)
         return 1
 
     settings = get_settings()
     service = build_service(settings)
     items = load_goldset()
-    ensure_indexed(service, items)
     repo_ids = sorted({item["repo_id"] for item in items})
+    if missing := missing_index(service, repo_ids):
+        print(f"not indexed: {missing}; index with eval.run as in W1", file=sys.stderr)
+        return 1
     services = {False: service, True: label_free_service(service, repo_ids)}
 
     called_at = datetime.now(UTC).isoformat()
     chunk_paths = retrieve_all(services, items)
     finished_at = datetime.now(UTC).isoformat()
-
-    changed = [
-        i["id"]
-        for i in items
-        if chunk_paths[True, i["id"], "vector"] != chunk_paths[False, i["id"], "vector"]
-    ]
-    assert not changed, f"A must not change vector results: {changed}"
     rows = score(items, chunk_paths)
-    mismatches = w1_mismatches(rows)
+    stops = {
+        "w1BaselineMismatches": w1_mismatches(rows),
+        "vectorChangedByA": vector_changed_by_a(items, chunk_paths),
+    }
+    stopped = any(stops.values())
 
-    RESULTS.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows))
     record = {
         "calledAt": called_at,
         "finishedAt": finished_at,
         "preregistration": {"file": str(prereg), "sha256": sha256(section)},
         "gitHead": git("rev-parse", "HEAD").strip(),
+        "status": "stopped" if stopped else "ok",
+        **stops,
         "questions": len(items),
         "k": K,
         "depth": DEPTH,
@@ -317,13 +357,14 @@ def main() -> int:
         "rrfK": service.rrf_k,
         "bootstrap": {"resamples": 10_000, "seed": SEED},
         "embedding": settings.embedding_model,
-        "w1BaselineMismatches": mismatches,
     }
-    RUN_RECORD.write_text(json.dumps(record, indent=2) + "\n")
+    with RUN_LOG.open("a") as log:
+        log.write(json.dumps(record) + "\n")
     print(json.dumps(record, indent=2), "\n")
-    if mismatches:
-        print(f"baseline differs from W1 on {len(mismatches)} rows; stopping", file=sys.stderr)
+    if stopped:
+        print("a stop check failed; no results written", file=sys.stderr)
         return 1
+    RESULTS.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows))
     print(report(rows, analyse(rows)))
     return 0
 

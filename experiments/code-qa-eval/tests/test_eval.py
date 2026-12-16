@@ -1,6 +1,17 @@
+import re
+
+from agent.indexer.chunker import chunk_file
+from agent.models import SkeletonFile, SkeletonImport, SkeletonSymbol
 from eval.metrics import hit_at_k, paired_bootstrap, recall_at_k, reciprocal_rank
 from eval.swe_qa import build, mentioned_paths, resolve
-from eval.w1_1 import Interval, fold_to_files, preregistration_section, strip_labels, verdict
+from eval.w1_1 import (
+    Interval,
+    explained_by,
+    fold_to_files,
+    preregistration_section,
+    strip_labels,
+    verdict,
+)
 
 FILES = {"src/requests/sessions.py", "src/requests/models.py", "tests/test_requests.py"}
 
@@ -79,15 +90,54 @@ def test_preregistration_section_runs_to_the_next_h2():
     assert preregistration_section("# T\n\n## Results\n") is None
 
 
-def test_verdict_follows_the_preregistered_rule():
-    above, spans, below = (
-        Interval(0.05, 0.01, 0.09),
-        Interval(0.0, -0.03, 0.03),
-        Interval(-0.05, -0.09, -0.01),
+def test_strip_labels_leaves_no_label_in_any_chunk_the_chunker_writes():
+    method = SkeletonSymbol(name="get", kind="method", signature="def get(self)", docstring="d")
+    cls = SkeletonSymbol(
+        name="Session", kind="class", badges=["exported"], docstring="d", children=[method]
     )
-    t = lambda recall, rr: {"recall@5": recall, "hit@5": spans, "rr": rr}  # noqa: E731
+    imports = [SkeletonImport(source="os"), SkeletonImport(source=".x", specifiers=["y"])]
+    with_symbols = SkeletonFile(path="a.py", language="python", symbols=[cls], imports=imports)
+    module_only = SkeletonFile(path="b.py", language="python", imports=imports)
 
-    assert verdict(t(above, spans), t(spans, spans)) == "explains"
-    assert verdict(t(above, below), t(above, spans)) == "partly explains"
-    assert verdict(t(spans, spans), t(spans, above)) == "partly explains"
-    assert verdict(t(spans, spans), t(spans, spans)) == "does not explain"
+    chunks = chunk_file("r", with_symbols) + chunk_file("r", module_only)
+    labelled = [line for c in chunks for line in c.text.split("\n") if ": " in line]
+    stripped = [line for c in chunks for line in strip_labels(c.text).split("\n")]
+
+    assert {line.split(": ")[0] for line in labelled} == {
+        "file",
+        "symbol",
+        "signature",
+        "badges",
+        "doc",
+        "methods",
+        "imports",
+    }
+    assert not [line for line in stripped if re.match(r"[a-z]+: ", line)]
+
+
+ABOVE = Interval(0.05, 0.01, 0.09)
+SPANS = Interval(0.0, -0.03, 0.03)
+BELOW = Interval(-0.05, -0.09, -0.01)
+
+
+def intervals(recall, rr):
+    return {"recall@5": recall, "hit@5": SPANS, "rr": rr}
+
+
+def test_verdict_follows_the_preregistered_rule():
+    assert verdict(intervals(ABOVE, SPANS), intervals(SPANS, SPANS)) == "explains"
+    assert verdict(intervals(ABOVE, BELOW), intervals(ABOVE, SPANS)) == "partly explains"
+    assert verdict(intervals(SPANS, SPANS), intervals(SPANS, ABOVE)) == "partly explains"
+    assert verdict(intervals(SPANS, SPANS), intervals(ABOVE, BELOW)) == "does not explain"
+    assert verdict(intervals(SPANS, SPANS), intervals(SPANS, SPANS)) == "does not explain"
+
+
+def test_explained_by_names_the_hypothesis_or_neither():
+    no, partly, yes = "does not explain", "partly explains", "explains"
+
+    assert explained_by({"A": yes, "B": partly, "A+B": yes}) == "A"
+    assert explained_by({"A": no, "B": yes, "A+B": yes}) == "B"
+    assert explained_by({"A": yes, "B": yes, "A+B": yes}) == "both"
+    assert explained_by({"A": partly, "B": no, "A+B": yes}) == "jointly (A+B only)"
+    assert explained_by({"A": partly, "B": no, "A+B": partly}) == "neither (partly: A, A+B)"
+    assert explained_by({"A": no, "B": no, "A+B": no}) == "neither"
