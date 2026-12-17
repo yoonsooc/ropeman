@@ -4,21 +4,22 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/viewer-dark.png">
-  <img alt="FastAPI 저장소를 연 Ropeman 뷰어. Framework core library, Documentation code examples 같은 이름 붙은 부분 다섯 개가 파일 수, 역할 한 줄, 핵심 심볼과 함께 보인다" src="docs/images/viewer-light.png">
+  <img alt="FastAPI 저장소를 연 Ropeman 뷰어. Framework core library, Documentation code examples 같은 이름 붙은 부분 다섯 개가 파일 수, 역할 한 줄, 그리고 있으면 핵심 심볼과 함께 보인다" src="docs/images/viewer-light.png">
 </picture>
 
 **배포 URL**: [https://ropeman.dev](https://ropeman.dev) · [갤러리](https://ropeman.dev/explore) · [English](./README.md)
 
-Ropeman은 저장소를 드릴다운할 수 있는 지도로 바꾸는 에이전트 스킬입니다. `ropeman map`이 tree-sitter로 모든 파일과 심볼, import를 모델 없이 뽑습니다. 코딩 에이전트가 폴더마다 몇 개의 부분으로 나눠 이름을 붙이면, 결정론적 검증기가 뷰어에 보이기 전에 모든 이름을 코드와 대조합니다. 뷰어에서 부분을 누르면 그 안으로 들어가고, 파일을 누르면 소스가 열립니다.
+Ropeman은 저장소를 드릴다운할 수 있는 지도로 바꾸는 에이전트 스킬입니다. `ropeman map`이 tree-sitter로 모든 파일과 심볼, import를 모델 없이 뽑습니다. Ropeman이 폴더마다 하위 폴더와 그 폴더에 바로 있는 파일들로 부분을 나누고, 코딩 에이전트가 부분마다 이름을 붙이면, 결정론적 검증기가 뷰어에 보이기 전에 모든 이름을 코드와 대조합니다. 뷰어에서 부분을 누르면 그 안으로 들어가고, 파일을 누르면 소스가 열립니다.
 
 ## 동작 방식
 
 ```mermaid
 flowchart LR
-  A["ropeman map<br/>파일, 심볼, import<br/>(tree-sitter, 모델 없음)"] --> B["코딩 에이전트<br/>부분과 관계에 이름 붙이기"]
+  A["ropeman map<br/>파일, 심볼, import, 부분<br/>(tree-sitter, 모델 없음)"] --> B["코딩 에이전트<br/>부분마다 이름 붙이기"]
   B --> C["검증기<br/>이름을 코드와 대조"]
-  C -- "실패: 에이전트가 고치거나,<br/>그 단계는 폴더 이름 유지" --> B
-  C -- 통과 --> D["ropeman serve + 뷰어<br/>드릴다운, 소스 보기"]
+  C -- "실패: 고쳐서 다시 실행" --> B
+  C -- "통과" --> D["ropeman serve + 뷰어<br/>드릴다운, 소스 보기"]
+  C -- "두 번 고쳐도 실패:<br/>그 단계는 폴더 이름으로 표시" --> D
 ```
 
 ![FastAPI 지도를 드릴다운하는 모습. 최상위에서 Framework core library, Core app, routing and responses로 들어간 뒤 routing.py가 코드 뷰어에 열린다](docs/images/drilldown.gif)
@@ -44,15 +45,17 @@ curl --create-dirs -fsSLo ~/.cursor/skills/ropeman/SKILL.md https://raw.githubus
 
 그다음 에이전트에게 "map this repo"(이 저장소 지도 그려 줘)라고 요청합니다. 에이전트가 지도를 만들고 위 두 단계에 이름을 붙여 검사한 뒤, `ropeman serve`를 띄우고 `http://127.0.0.1:9800/bridge#token=…` 주소를 알려 줍니다. 브라우저에서 그 주소를 열고, 폴더를 눌러 드릴다운하고 파일을 눌러 소스를 봅니다. 에이전트와 `ropeman serve`가 남기는 파일과 그중 직접 고쳐도 되는 파일은 [작업 폴더](https://ropeman.dev/docs/ko/getting-started#작업-폴더)에 정리했습니다.
 
+스킬 없이 serve를 켜려면 프로젝트 폴더에서 `ropeman serve --root . --local`을 실행하고 serve가 출력한 주소를 여세요. `--local` 없이 켰다면 https://ropeman.dev/bridge를 열고 `~/.ropeman/bridge-token`의 토큰을 붙여 넣으세요. 옵션, 토큰, 보안 검사는 [bridge/README.md](bridge/README.md)에 있습니다.
+
 다른 에이전트라면 그 에이전트가 스킬을 읽는 폴더에 `ropeman/SKILL.md`로 저장하세요. 스킬을 지원하지 않는 에이전트라면 `SKILL.md` 내용을 대화에 붙여 넣으세요. 자세한 내용은 [`skill/README-KO.md`](skill/README-KO.md)에 있습니다.
 
 ## 설계 판단
 
-- **구조를 뽑는 데 모델이 코드를 읽지 않습니다.** tree-sitter가 구조를 뽑고, 프롬프트에는 경로, 개수, 심볼 이름, import 수만 들어갑니다. 함수 본문과 주석은 들어가지 않습니다([`skeletonExtractor.ts`](src/lib/services/skeletonExtractor.ts), [`naming.ts`](bridge/src/naming.ts)).
+- **구조를 뽑는 데 모델이 코드를 읽지 않습니다.** tree-sitter가 구조를 뽑고, 프롬프트에는 경로, 개수, 심볼 이름, import 수만 들어갑니다. 함수 본문과 주석은 들어가지 않습니다. 에이전트는 경로와 심볼만으로 부분의 역할을 알 수 없을 때만 소스 파일을 열고, Ropeman은 실제 `.env` 파일을 읽지 않습니다([`skeletonExtractor.ts`](src/lib/services/skeletonExtractor.ts), [`naming.ts`](bridge/src/naming.ts), [`languageDetector.ts`](src/lib/utils/languageDetector.ts)).
 - **이름은 지금 쓰는 에이전트가 붙입니다.** 더 깊은 폴더는 이미 있는 일꾼 CLI가 붙이거나 에이전트에게 돌아가므로, 이 경로에는 API 키가 필요 없습니다([ADR-25](docs/adr/0025-agent-names-the-map.md)).
 - **모든 이름을 코드와 대조합니다.** 파일은 정확히 한 부분에 들어가야 하고, 핵심 심볼은 그 부분에 선언되어 있어야 하고, 관계의 근거는 줄까지 코드의 관계와 맞아야 합니다. 실패한 단계는 폴더 이름을 그대로 둡니다([`mapVerifier.ts`](src/lib/services/mapVerifier.ts)).
-- **지도는 폴더 단계를 하나씩 엽니다.** 하위 폴더 하나만 가진 폴더가 이어지면 노드 하나로 접습니다([ADR-30](docs/adr/0030-collapse-single-child-folder-chains.md)).
-- **소스는 내 컴퓨터에 남습니다.** `ropeman serve`는 `127.0.0.1`에서 토큰, Host, Origin 검사를 걸고 듣고, 뷰어를 직접 띄울 수도 있어서 코드가 Ropeman 서버를 거치지 않습니다([ADR-23](docs/adr/0023-bridge-first-delivery.md), [`auth.ts`](bridge/src/auth.ts)).
+- **지도는 폴더 단계를 하나씩 엽니다.** 하위 폴더 하나만 가진 폴더가 이어지면 노드 하나로 접고, 커버리지 보고가 모든 파일을 세고 건너뛴 파일은 이유를 알려 줍니다([ADR-30](docs/adr/0030-collapse-single-child-folder-chains.md), [`coverage.ts`](src/lib/types/coverage.ts)).
+- **소스는 Ropeman 서버를 거치지 않습니다.** `ropeman serve`는 `127.0.0.1`에서 토큰, Host, Origin 검사를 걸고 듣습니다. Safari나 연결을 막는 브라우저를 위해 뷰어를 직접 띄울 수도 있습니다([ADR-23](docs/adr/0023-bridge-first-delivery.md), [`auth.ts`](bridge/src/auth.ts)).
 
 뷰어가 그리고, `ropeman verify`가 검사하고, 갤러리 지도를 만든 파일은 같은 `ropeman.json` 하나입니다([ADR-24](docs/adr/0024-ropeman-map-format.md)). 항목마다 한 문단씩 설명한 글은 [Ropeman이 다른 점](https://ropeman.dev/docs/ko/how-it-differs)에 있습니다.
 
@@ -61,8 +64,8 @@ curl --create-dirs -fsSLo ~/.cursor/skills/ropeman/SKILL.md https://raw.githubus
 Ropeman은 메인테이너 한 명이 AI 코딩 에이전트와 함께 만듭니다. 에이전트는 적어 둔 규칙, git hook, 리뷰 안에서 일합니다.
 
 - [AGENTS.md](AGENTS.md)(영어)에 모든 에이전트가 읽는 규칙이 있습니다. 저장소 구조, 컨벤션, 테스트, 결정 기록이 필요한 경우입니다.
-- git hook이 린트와 포맷을 돌리고, 서비스나 스토어를 고치면서 테스트가 없는 커밋을 막고, push 전에 커밋에 비공개 용어가 있는지 검사합니다.
-- 작업 단위마다 커밋하고, 작성한 모델과 다른 모델이 리뷰하고, 지적은 별도 커밋으로 고칩니다. 리뷰 보고서는 [.spec/reviews/](.spec/reviews/)에 있고, 들어가는 곳은 [.spec/README.md](.spec/README.md)입니다.
+- git hook이 린트와 포맷을 돌리고, 서비스나 스토어를 고치면서 그 테스트 파일이 없는 커밋을 막고, push 전에 커밋에 비공개 용어가 있는지 검사합니다.
+- 기능이나 수정마다 커밋하고, 작성한 모델과 다른 모델이 리뷰하고, 지적은 별도 커밋으로 고칩니다. 리뷰 보고서는 [.spec/reviews/](.spec/reviews/)에 있고, 들어가는 곳은 [.spec/README.md](.spec/README.md)입니다.
 - [docs/HARNESS-EVAL.md](docs/HARNESS-EVAL.md)는 이 규칙, hook, 검사를 평가하고, 그 뒤에 바뀐 것을 계속 적습니다.
 
 ## 한계
@@ -94,7 +97,7 @@ Ropeman은 메인테이너 한 명이 AI 코딩 에이전트와 함께 만듭니
 - Cache API에 분석 결과를 저장해 세션이 바뀌어도 유지
 - Orama 기반 전문 검색
 
-브라우저 앱은 파일을 최대 2,000개, 파일 하나당 500KB까지 읽습니다.
+브라우저 앱은 파일을 최대 2,000개, 파일 하나당 500KB, 합계 50MB까지 읽습니다.
 
 ### AI 모드
 
@@ -104,7 +107,7 @@ Ropeman은 메인테이너 한 명이 AI 코딩 에이전트와 함께 만듭니
 2. **API 키 (BYOK)** 는 내 Google Gemini, Anthropic, OpenAI 키를 씁니다. 키는 브라우저(localStorage)에만 저장합니다. Gemini 요청은 Google로 바로 가고, Anthropic과 OpenAI 요청은 브라우저 제약 때문에 Ropeman 엣지 프록시를 거칩니다. 프록시는 키를 저장하지 않습니다.
 3. **브라우저 AI**는 web-llm으로 브라우저 안에서 WebGPU 모델을 돌립니다. 처음 한 번 모델을 내려받은 뒤에는 오프라인으로 분석합니다. 실험 기능입니다.
 
-**브리지 모드**는 이 세 모드에 들지 않습니다. 에이전트 스킬이 여는 페이지(https://ropeman.dev/bridge)이고, `ws://127.0.0.1:9800`으로 `ropeman serve`에 연결합니다. serve를 직접 켜려면 프로젝트 폴더에서 `ropeman serve --root .`를 실행하고, https://ropeman.dev/bridge를 열어 `~/.ropeman/bridge-token`의 토큰을 붙여 넣으세요. Safari를 쓰거나 브라우저가 연결을 막았다면 `--local`을 붙여 serve를 켜고, serve가 출력한 주소를 여세요. 옵션, 토큰, 보안 검사는 [bridge/README.md](bridge/README.md)에 있습니다.
+**브리지 모드**는 이 세 모드에 들지 않습니다. 에이전트 스킬이 만든 지도를 보는 뷰어이고, `ropeman serve`가 `127.0.0.1`에서 직접 띄우거나 https://ropeman.dev/bridge가 `ws://127.0.0.1:9800`으로 연결해 엽니다. 켜는 방법은 [설치와 첫 실행](#설치와-첫-실행)에 있습니다.
 
 ### 캐싱
 

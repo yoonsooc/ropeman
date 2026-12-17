@@ -4,21 +4,22 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/viewer-dark.png">
-  <img alt="The Ropeman viewer on the FastAPI repository: five named parts such as Framework core library and Documentation code examples, each with a file count, a one-line role and its key symbols" src="docs/images/viewer-light.png">
+  <img alt="The Ropeman viewer on the FastAPI repository: five named parts such as Framework core library and Documentation code examples, each with a file count, a one-line role and, where it has them, key symbols" src="docs/images/viewer-light.png">
 </picture>
 
 **Live**: [https://ropeman.dev](https://ropeman.dev) · [Gallery](https://ropeman.dev/explore) · [한국어](./README-KO.md)
 
-Ropeman is an agent skill that turns a repository into a map you can drill into. `ropeman map` extracts every file, symbol and import with tree-sitter, without a model. Your coding agent splits each folder into a few named parts, and a deterministic verifier checks every name against the code before the viewer shows it. In the viewer, click a part to go inside it and click a file to read its source.
+Ropeman is an agent skill that turns a repository into a map you can drill into. `ropeman map` extracts every file, symbol and import with tree-sitter, without a model. Ropeman splits each folder into its subfolders and the files directly in it, your coding agent names each part, and a deterministic verifier checks every name against the code before the viewer shows it. In the viewer, click a part to go inside it and click a file to read its source.
 
 ## How it works
 
 ```mermaid
 flowchart LR
-  A["ropeman map<br/>files, symbols, imports<br/>(tree-sitter, no model)"] --> B["Your coding agent<br/>names parts and links"]
+  A["ropeman map<br/>files, symbols, imports, parts<br/>(tree-sitter, no model)"] --> B["Your coding agent<br/>names each part"]
   B --> C["Verifier<br/>checks names against the code"]
-  C -- "fails: the agent fixes it,<br/>or the level keeps folder names" --> B
-  C -- passes --> D["ropeman serve + viewer<br/>drill down, open source"]
+  C -- "fails: fix and run again" --> B
+  C -- "passes" --> D["ropeman serve + viewer<br/>drill down, open source"]
+  C -- "still fails after two fixes:<br/>the level shows folder names" --> D
 ```
 
 ![Drilling into the FastAPI map: the top level, then Framework core library, then Core app, routing and responses, then routing.py opens in the code viewer](docs/images/drilldown.gif)
@@ -44,15 +45,17 @@ curl --create-dirs -fsSLo ~/.cursor/skills/ropeman/SKILL.md https://raw.githubus
 
 Then ask your agent to "map this repo". It builds the map, names the top two levels, checks them, starts `ropeman serve` and gives you a `http://127.0.0.1:9800/bridge#token=…` address. Open it in your browser: click a folder to drill down, click a file to read its source. [The work folder](https://ropeman.dev/docs/en/getting-started#the-work-folder) shows which files the agent and `ropeman serve` keep, and which of them you can edit.
 
+To run serve without the skill, run `ropeman serve --root . --local` in the project folder and open the address it prints. Without `--local`, open https://ropeman.dev/bridge instead and paste the token from `~/.ropeman/bridge-token`. [bridge/README.md](bridge/README.md) covers the flags, the token and the security checks.
+
 For another agent, save the file as `ropeman/SKILL.md` in the folder that agent loads skills from. If your agent has no skill support, paste the text of `SKILL.md` into the conversation. The details are in [`skill/README.md`](skill/README.md).
 
 ## Design decisions
 
-- **No model reads your code to build the structure.** Tree-sitter extracts it, and the prompts carry paths, counts, symbol names and import counts, never function bodies or comments ([`skeletonExtractor.ts`](src/lib/services/skeletonExtractor.ts), [`naming.ts`](bridge/src/naming.ts)).
+- **No model reads your code to build the structure.** Tree-sitter extracts it, and the prompts carry paths, counts, symbol names and import counts, never function bodies or comments. Your agent opens a source file only when paths and symbols leave a part's role unclear, and Ropeman never reads a real `.env` file ([`skeletonExtractor.ts`](src/lib/services/skeletonExtractor.ts), [`naming.ts`](bridge/src/naming.ts), [`languageDetector.ts`](src/lib/utils/languageDetector.ts)).
 - **The agent you already use names the map.** Deeper folders go to a worker CLI you have, or back to your agent, so this path needs no API key ([ADR-25](docs/adr/0025-agent-names-the-map.md)).
 - **Every name is checked against the code.** Each file sits in exactly one part, each key symbol is declared in its part, and the evidence for each link matches a relation in the code, down to the line. A level that fails keeps its folder names ([`mapVerifier.ts`](src/lib/services/mapVerifier.ts)).
-- **The map opens one folder level at a time.** A chain of folders that each hold a single folder collapses into one node ([ADR-30](docs/adr/0030-collapse-single-child-folder-chains.md)).
-- **Your source stays on your machine.** `ropeman serve` listens on `127.0.0.1` behind a token, Host and Origin checks, and can host the viewer itself, so the code never passes through Ropeman's servers ([ADR-23](docs/adr/0023-bridge-first-delivery.md), [`auth.ts`](bridge/src/auth.ts)).
+- **The map opens one folder level at a time.** A chain of folders that each hold a single folder collapses into one node, and the coverage report counts every file and says why any file was skipped ([ADR-30](docs/adr/0030-collapse-single-child-folder-chains.md), [`coverage.ts`](src/lib/types/coverage.ts)).
+- **Your source does not pass through Ropeman's servers.** `ropeman serve` listens on `127.0.0.1` behind a token, Host and Origin checks. It can also host the viewer itself, for Safari and for browsers that block the connection ([ADR-23](docs/adr/0023-bridge-first-delivery.md), [`auth.ts`](bridge/src/auth.ts)).
 
 One `ropeman.json` is what the viewer draws, what `ropeman verify` checks, and what the gallery maps were made from ([ADR-24](docs/adr/0024-ropeman-map-format.md)). [How Ropeman differs](https://ropeman.dev/docs/en/how-it-differs) explains each point in a paragraph.
 
@@ -61,8 +64,8 @@ One `ropeman.json` is what the viewer draws, what `ropeman verify` checks, and w
 One maintainer builds Ropeman with AI coding agents, inside written rules, git hooks and reviews:
 
 - [AGENTS.md](AGENTS.md) holds the rules every agent reads: layout, conventions, tests, and when a change needs a decision record.
-- Git hooks run lint and formatting, block a commit that changes a service or store without its test, and check commits for private terms before they are pushed.
-- Each unit of work is committed, reviewed by a different model from the one that wrote it, and fixed in a separate commit. The review reports are in [.spec/reviews/](.spec/reviews/) (Korean), and [.spec/README.md](.spec/README.md) is the way in.
+- Git hooks run lint and formatting, block a commit that changes a service or store whose test file is missing, and check commits for private terms before they are pushed.
+- Each feature or fix is committed, reviewed by a different model from the one that wrote it, and fixed in a separate commit. The review reports are in [.spec/reviews/](.spec/reviews/) (Korean), and [.spec/README.md](.spec/README.md) is the way in.
 - [docs/HARNESS-EVAL.md](docs/HARNESS-EVAL.md) (Korean) evaluates these rules, hooks and checks, and tracks what has changed since.
 
 ## Limits
@@ -94,7 +97,7 @@ Open a folder and you get a diagram. Double-click a group to drill down, and the
 - Analysis cache in the Cache API, kept across sessions
 - Full-text and semantic search with Orama
 
-The browser app reads at most 2,000 files of up to 500 KB each.
+The browser app reads at most 2,000 files, 500 KB each and 50 MB in total.
 
 ### AI modes
 
@@ -104,7 +107,7 @@ The browser app has three AI modes:
 2. **API Key (BYOK)** uses your own Google Gemini, Anthropic or OpenAI key. The key stays in the browser (localStorage). Gemini requests go straight to Google. Anthropic and OpenAI requests pass through Ropeman's edge proxy because of browser restrictions, and the proxy does not store keys.
 3. **Browser AI** runs a model in the browser with WebGPU through web-llm. After the one-time model download, analysis runs offline. This mode is experimental.
 
-**Bridge mode** is not one of these modes. It is the page the agent skill opens, at https://ropeman.dev/bridge, connected to `ropeman serve` over `ws://127.0.0.1:9800`. To start serve yourself, run `ropeman serve --root .` in the project folder, open https://ropeman.dev/bridge, and paste the token from `~/.ropeman/bridge-token`. In Safari, or if the browser blocked the connection, start serve with `--local` and open the address it prints. [bridge/README.md](bridge/README.md) covers the flags, the token and the security checks.
+**Bridge mode** is not one of these modes. It is the viewer for the agent skill's map, which `ropeman serve` hosts on `127.0.0.1` or which https://ropeman.dev/bridge opens over `ws://127.0.0.1:9800`. [Install and first run](#install-and-first-run) shows how to start it.
 
 ### Caching
 
