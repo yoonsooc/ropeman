@@ -11,6 +11,8 @@
 
 Ropeman is an agent skill that turns a repository into a map you can drill into. `ropeman map` extracts every file, symbol and import with tree-sitter, without a model. Ropeman splits each folder into its subfolders and the files directly in it, your coding agent names each part, and a deterministic verifier checks every name against the code before the viewer shows it. In the viewer, click a part to go inside it and click a file to read its source.
 
+<br>
+
 ## How it works
 
 ```mermaid
@@ -25,6 +27,8 @@ flowchart LR
 ![Drilling into the FastAPI map: the top level, then Framework core library, then Core app, routing and responses, then routing.py opens in the code viewer](docs/images/drilldown.gif)
 
 The FastAPI map from the [gallery](https://ropeman.dev/explore/fastapi), opened two levels down to a file.
+
+<br>
 
 ## Install and first run
 
@@ -49,15 +53,32 @@ To run serve without the skill, run `ropeman serve --root . --local` in the proj
 
 For another agent, save the file as `ropeman/SKILL.md` in the folder that agent loads skills from. If your agent has no skill support, paste the text of `SKILL.md` into the conversation. The details are in [`skill/README.md`](skill/README.md).
 
+<br>
+
 ## Design decisions
 
-- **No model reads your code to build the structure.** Tree-sitter extracts it, and the prompts carry paths, counts, symbol names and import counts, never function bodies or comments. Your agent opens a source file only when paths and symbols leave a part's role unclear, and Ropeman never reads a real `.env` file ([`skeletonExtractor.ts`](src/lib/services/skeletonExtractor.ts), [`naming.ts`](bridge/src/naming.ts), [`languageDetector.ts`](src/lib/utils/languageDetector.ts)).
-- **The agent you already use names the map.** Deeper folders go to a worker CLI you have, or back to your agent, so this path needs no API key ([ADR-25](docs/adr/0025-agent-names-the-map.md)).
-- **Every name is checked against the code.** Each file sits in exactly one part, each key symbol is declared in its part, and the evidence for each link matches a relation in the code, down to the line. A level that fails keeps its folder names ([`mapVerifier.ts`](src/lib/services/mapVerifier.ts)).
-- **The map opens one folder level at a time.** A chain of folders that each hold a single folder collapses into one node, and the coverage report counts every file and says why any file was skipped ([ADR-30](docs/adr/0030-collapse-single-child-folder-chains.md), [`coverage.ts`](src/lib/types/coverage.ts)).
-- **Your source does not pass through Ropeman's servers.** `ropeman serve` listens on `127.0.0.1` behind a token, Host and Origin checks. It can also host the viewer itself, for Safari and for browsers that block the connection ([ADR-23](docs/adr/0023-bridge-first-delivery.md), [`auth.ts`](bridge/src/auth.ts)).
+- **No model reads your code to build the structure.**
+  - Tree-sitter extracts it, and the prompts carry paths, counts, symbol names and import counts, never function bodies or comments ([`skeletonExtractor.ts`](src/lib/services/skeletonExtractor.ts), [`naming.ts`](bridge/src/naming.ts)).
+  - Your agent opens a source file only when paths and symbols leave a part's role unclear.
+  - Ropeman never reads a real `.env` file ([`languageDetector.ts`](src/lib/utils/languageDetector.ts)).
+- **The agent you already use names the map.**
+  - Deeper folders go to a worker CLI you have, or back to your agent.
+  - This path needs no API key ([ADR-25](docs/adr/0025-agent-names-the-map.md)).
+- **Every name is checked against the code.**
+  - Each file sits in exactly one part.
+  - Each key symbol is declared in its part.
+  - The evidence for each link matches a relation in the code, down to the line.
+  - A level that fails keeps its folder names ([`mapVerifier.ts`](src/lib/services/mapVerifier.ts)).
+- **The map opens one folder level at a time.**
+  - A chain of folders that each hold a single folder collapses into one node ([ADR-30](docs/adr/0030-collapse-single-child-folder-chains.md)).
+  - The coverage report counts every file and says why any file was skipped ([`coverage.ts`](src/lib/types/coverage.ts)).
+- **Your source does not pass through Ropeman's servers.**
+  - `ropeman serve` listens on `127.0.0.1` behind a token, Host and Origin checks ([`auth.ts`](bridge/src/auth.ts)).
+  - It can also host the viewer itself, for Safari and for browsers that block the connection ([ADR-23](docs/adr/0023-bridge-first-delivery.md)).
 
 One `ropeman.json` is what the viewer draws, what `ropeman verify` checks, and what the gallery maps were made from ([ADR-24](docs/adr/0024-ropeman-map-format.md)). [How Ropeman differs](https://ropeman.dev/docs/en/how-it-differs) explains each point in a paragraph.
+
+<br>
 
 ## How it is built
 
@@ -68,11 +89,15 @@ One maintainer builds Ropeman with AI coding agents, inside written rules, git h
 - Each feature or fix is committed, reviewed by a different model from the one that wrote it, and fixed in a separate commit. The review reports are in [.spec/reviews/](.spec/reviews/) (Korean), and [.spec/README.md](.spec/README.md) is the way in.
 - [docs/HARNESS-EVAL.md](docs/HARNESS-EVAL.md) (Korean) evaluates these rules, hooks and checks, and tracks what has changed since.
 
+<br>
+
 ## Limits
 
 - The skill is tested with Claude Code only. Codex, Gemini CLI and Cursor load skills from the folders above according to their own documentation, but Ropeman has not been tested with them.
 - The commands are for macOS, Linux and WSL shells.
 - The verifier checks that names agree with the code. It cannot tell whether a description is a good one; that is still the agent's judgment.
+
+<br>
 
 ## Browser app (earlier version)
 
@@ -103,9 +128,19 @@ The browser app reads at most 2,000 files, 500 KB each and 50 MB in total.
 
 The browser app has three AI modes:
 
-1. **Demo** is free and needs no setup. Requests go through Ropeman's edge proxy, which rate-limits them, to the Google Gemini free tier. Google may use free-tier inputs to improve its products.
-2. **API Key (BYOK)** uses your own Google Gemini, Anthropic or OpenAI key. The key stays in the browser (localStorage). Gemini requests go straight to Google. Anthropic and OpenAI requests pass through Ropeman's edge proxy because of browser restrictions, and the proxy does not store keys.
-3. **Browser AI** runs a model in the browser with WebGPU through web-llm. After the one-time model download, analysis runs offline. This mode is experimental.
+1. **Demo**
+   - It is free and needs no setup.
+   - Requests go through Ropeman's edge proxy, which rate-limits them, to the Google Gemini free tier.
+   - Google may use free-tier inputs to improve its products.
+2. **API Key (BYOK)**
+   - It uses your own Google Gemini, Anthropic or OpenAI key.
+   - The key stays in the browser (localStorage).
+   - Gemini requests go straight to Google.
+   - Anthropic and OpenAI requests pass through Ropeman's edge proxy because of browser restrictions, and the proxy does not store keys.
+3. **Browser AI**
+   - It runs a model in the browser with WebGPU through web-llm.
+   - After the one-time model download, analysis runs offline.
+   - This mode is experimental.
 
 **Bridge mode** is not one of these modes. It is the viewer for the agent skill's map, which `ropeman serve` hosts on `127.0.0.1` or which https://ropeman.dev/bridge opens over `ws://127.0.0.1:9800`. [Install and first run](#install-and-first-run) shows how to start it.
 
@@ -134,6 +169,8 @@ The browser app has three AI modes:
 - A Chromium browser (Chrome, Edge) supports the full File System Access API and is recommended.
 - Firefox and Safari can only read a folder through drag and drop.
 - Browser AI mode needs a browser with WebGPU.
+
+<br>
 
 ## Development
 
@@ -208,9 +245,13 @@ The browser app's data flow:
 4. Response is parsed into semantic nodes/edges and rendered via SvelteFlow
 5. The Cache API keeps results, so reopening a project skips the AI call
 
+<br>
+
 ## Contributing and security
 
 Contributions are welcome, and [CONTRIBUTING.md](CONTRIBUTING.md) explains how. Report a vulnerability privately as [SECURITY.md](SECURITY.md) describes, not in a public issue. Bridge releases are listed in [bridge/CHANGELOG.md](bridge/CHANGELOG.md).
+
+<br>
 
 ## License
 
