@@ -2,11 +2,30 @@
 
 > 코딩 에이전트로 저장소 지도를 그립니다. Ropeman이 모델 없이 모든 파일과 심볼, import를 뽑고, 에이전트가 부분마다 이름을 붙이면 검증기가 이름이 코드와 맞는지 검사합니다.
 
-**배포 URL**: [https://ropeman.dev](https://ropeman.dev)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/viewer-dark.png">
+  <img alt="FastAPI 저장소를 연 Ropeman 뷰어. Framework core library, Documentation code examples 같은 이름 붙은 부분 다섯 개가 파일 수, 역할 한 줄, 핵심 심볼과 함께 보인다" src="docs/images/viewer-light.png">
+</picture>
 
-[English](./README.md)
+**배포 URL**: [https://ropeman.dev](https://ropeman.dev) · [갤러리](https://ropeman.dev/explore) · [English](./README.md)
 
-## 코딩 에이전트에서 쓰기
+Ropeman은 저장소를 드릴다운할 수 있는 지도로 바꾸는 에이전트 스킬입니다. `ropeman map`이 tree-sitter로 모든 파일과 심볼, import를 모델 없이 뽑습니다. 코딩 에이전트가 폴더마다 몇 개의 부분으로 나눠 이름을 붙이면, 결정론적 검증기가 뷰어에 보이기 전에 모든 이름을 코드와 대조합니다. 뷰어에서 부분을 누르면 그 안으로 들어가고, 파일을 누르면 소스가 열립니다.
+
+## 동작 방식
+
+```mermaid
+flowchart LR
+  A["ropeman map<br/>파일, 심볼, import<br/>(tree-sitter, 모델 없음)"] --> B["코딩 에이전트<br/>부분과 관계에 이름 붙이기"]
+  B --> C["검증기<br/>이름을 코드와 대조"]
+  C -- "실패: 에이전트가 고치거나,<br/>그 단계는 폴더 이름 유지" --> B
+  C -- 통과 --> D["ropeman serve + 뷰어<br/>드릴다운, 소스 보기"]
+```
+
+![FastAPI 지도를 드릴다운하는 모습. 최상위에서 Framework core library, Core app, routing and responses로 들어간 뒤 routing.py가 코드 뷰어에 열린다](docs/images/drilldown.gif)
+
+[갤러리](https://ropeman.dev/explore/fastapi)의 FastAPI 지도를 두 단계 들어가 파일까지 연 모습입니다.
+
+## 설치와 첫 실행
 
 `ropeman` 명령을 설치하고, 에이전트가 스킬을 읽는 폴더에 스킬을 저장합니다. `curl`은 내 에이전트에 맞는 줄을 실행하세요.
 
@@ -25,34 +44,48 @@ curl --create-dirs -fsSLo ~/.cursor/skills/ropeman/SKILL.md https://raw.githubus
 
 그다음 에이전트에게 "map this repo"(이 저장소 지도 그려 줘)라고 요청합니다. 에이전트가 지도를 만들고 위 두 단계에 이름을 붙여 검사한 뒤, `ropeman serve`를 띄우고 `http://127.0.0.1:9800/bridge#token=…` 주소를 알려 줍니다. 브라우저에서 그 주소를 열고, 폴더를 눌러 드릴다운하고 파일을 눌러 소스를 봅니다. 에이전트와 `ropeman serve`가 남기는 파일과 그중 직접 고쳐도 되는 파일은 [작업 폴더](https://ropeman.dev/docs/ko/getting-started#작업-폴더)에 정리했습니다.
 
-스킬은 Claude Code에서 테스트했습니다. Codex, Gemini CLI, Cursor는 각자의 문서에 따르면 이 폴더에서 스킬을 읽지만, Ropeman은 이들에서 아직 테스트하지 않았습니다. 다른 에이전트라면 그 에이전트가 스킬을 읽는 폴더에 `ropeman/SKILL.md`로 저장하세요. 스킬을 지원하지 않는 에이전트라면 `SKILL.md` 내용을 대화에 붙여 넣으세요. 자세한 내용은 [`skill/README-KO.md`](skill/README-KO.md)에 있습니다. 명령은 macOS, Linux, WSL 셸 기준입니다.
+다른 에이전트라면 그 에이전트가 스킬을 읽는 폴더에 `ropeman/SKILL.md`로 저장하세요. 스킬을 지원하지 않는 에이전트라면 `SKILL.md` 내용을 대화에 붙여 넣으세요. 자세한 내용은 [`skill/README-KO.md`](skill/README-KO.md)에 있습니다.
 
-아래의 브라우저 앱은 설치 없이 계속 쓸 수 있습니다. ropeman.dev에서 폴더나 GitHub 저장소를 열거나, `ropeman.json`을 엽니다.
+## 설계 판단
 
-## 무엇이 다른가
+- **구조를 뽑는 데 모델이 코드를 읽지 않습니다.** tree-sitter가 구조를 뽑고, 프롬프트에는 경로, 개수, 심볼 이름, import 수만 들어갑니다. 함수 본문과 주석은 들어가지 않습니다([`skeletonExtractor.ts`](src/lib/services/skeletonExtractor.ts), [`naming.ts`](bridge/src/naming.ts)).
+- **이름은 지금 쓰는 에이전트가 붙입니다.** 더 깊은 폴더는 이미 있는 일꾼 CLI가 붙이거나 에이전트에게 돌아가므로, 이 경로에는 API 키가 필요 없습니다([ADR-25](docs/adr/0025-agent-names-the-map.md)).
+- **모든 이름을 코드와 대조합니다.** 파일은 정확히 한 부분에 들어가야 하고, 핵심 심볼은 그 부분에 선언되어 있어야 하고, 관계의 근거는 줄까지 코드의 관계와 맞아야 합니다. 실패한 단계는 폴더 이름을 그대로 둡니다([`mapVerifier.ts`](src/lib/services/mapVerifier.ts)).
+- **지도는 폴더 단계를 하나씩 엽니다.** 하위 폴더 하나만 가진 폴더가 이어지면 노드 하나로 접습니다([ADR-30](docs/adr/0030-collapse-single-child-folder-chains.md)).
+- **소스는 내 컴퓨터에 남습니다.** `ropeman serve`는 `127.0.0.1`에서 토큰, Host, Origin 검사를 걸고 듣고, 뷰어를 직접 띄울 수도 있어서 코드가 Ropeman 서버를 거치지 않습니다([ADR-23](docs/adr/0023-bridge-first-delivery.md), [`auth.ts`](bridge/src/auth.ts)).
 
-줄마다 근거가 되는 코드나 결정 기록을 링크했습니다. 항목마다 한 문단씩 설명한 글은 [Ropeman이 다른 점](https://ropeman.dev/docs/ko/how-it-differs)에 있습니다.
+뷰어가 그리고, `ropeman verify`가 검사하고, 갤러리 지도를 만든 파일은 같은 `ropeman.json` 하나입니다([ADR-24](docs/adr/0024-ropeman-map-format.md)). 항목마다 한 문단씩 설명한 글은 [Ropeman이 다른 점](https://ropeman.dev/docs/ko/how-it-differs)에 있습니다.
 
-- 구조는 tree-sitter가 모델 없이 뽑고, 함수 본문과 주석은 어느 프롬프트에도 들어가지 않습니다. 스킬의 프롬프트에는 경로, 개수, 심볼 이름, import 수가 들어갑니다([`skeletonExtractor.ts`](src/lib/services/skeletonExtractor.ts), [`naming.ts`](bridge/src/naming.ts)). 스킬은 경로와 심볼만으로 부분의 역할을 알 수 없을 때만 에이전트가 소스 파일을 열게 하고, Ropeman은 실제 `.env` 파일을 읽지 않습니다([`languageDetector.ts`](src/lib/utils/languageDetector.ts)).
-- 이름은 코드와 대조해 검사합니다. 파일은 정확히 한 부분에 들어가야 하고, 핵심 심볼은 그 부분에 선언되어 있어야 하고, 관계의 근거는 줄까지 코드의 관계와 맞아야 합니다. 실패한 단계는 폴더 이름을 그대로 둡니다([`mapVerifier.ts`](src/lib/services/mapVerifier.ts)).
-- 지도는 폴더 단계를 하나씩 열고, 커버리지 보고가 모든 파일을 세고 건너뛴 파일은 이유를 알려 줍니다([ADR-30](docs/adr/0030-collapse-single-child-folder-chains.md), [`coverage.ts`](src/lib/types/coverage.ts)).
-- 이름은 지금 쓰는 에이전트가 붙입니다. 더 깊은 폴더는 이미 있는 일꾼 CLI가 붙이거나 에이전트에게 돌아갑니다. 이 경로에는 API 키가 필요 없습니다([ADR-25](docs/adr/0025-agent-names-the-map.md)).
-- `ropeman serve`는 `127.0.0.1`에서 토큰과 Origin 검사를 걸고 듣고, 소스는 Ropeman 서버를 거치지 않습니다([`auth.ts`](bridge/src/auth.ts)).
-- 노드 id가 경로에서 나오므로 `ropeman map`을 다시 돌려도 이름이 남고, 파일이 바뀌면 serve가 다시 추출합니다([`mapSession.ts`](bridge/src/mapSession.ts)).
-- `ropeman map --input`은 사용자가 고를 때 Graphify `graph.json`을 읽습니다. Ropeman은 Graphify를 설치하거나 실행하지 않습니다([ADR-28](docs/adr/0028-graph-file-as-chosen-input.md)).
-- 뷰어가 그리고, `ropeman verify`가 검사하고, 갤러리 지도를 만든 파일은 같은 `ropeman.json` 하나입니다([ADR-24](docs/adr/0024-ropeman-map-format.md)).
+## 만드는 방식
 
-## 개요
+Ropeman은 메인테이너 한 명이 AI 코딩 에이전트와 함께 만듭니다. 에이전트는 적어 둔 규칙, git hook, 리뷰 안에서 일합니다.
 
-Ropeman은 브라우저에서 코드베이스를 파싱하고, AI에게 파일을 역할별로 묶어 달라고 요청합니다. 메인 캔버스에는 그 묶음과 묶음 사이의 의존 관계가 나오므로, 파일 트리보다 아키텍처를 먼저 보게 됩니다. 파일 트리는 옆 패널에 있습니다. 데모 모드는 설치와 가입이 필요 없습니다.
+- [AGENTS.md](AGENTS.md)(영어)에 모든 에이전트가 읽는 규칙이 있습니다. 저장소 구조, 컨벤션, 테스트, 결정 기록이 필요한 경우입니다.
+- git hook이 린트와 포맷을 돌리고, 서비스나 스토어를 고치면서 테스트가 없는 커밋을 막고, push 전에 커밋에 비공개 용어가 있는지 검사합니다.
+- 작업 단위마다 커밋하고, 작성한 모델과 다른 모델이 리뷰하고, 지적은 별도 커밋으로 고칩니다. 리뷰 보고서는 [.spec/reviews/](.spec/reviews/)에 있고, 들어가는 곳은 [.spec/README.md](.spec/README.md)입니다.
+- [docs/HARNESS-EVAL.md](docs/HARNESS-EVAL.md)는 이 규칙, hook, 검사를 평가하고, 그 뒤에 바뀐 것을 계속 적습니다.
+
+## 한계
+
+- 스킬은 Claude Code에서만 테스트했습니다. Codex, Gemini CLI, Cursor는 각자의 문서에 따르면 위 폴더에서 스킬을 읽지만, Ropeman은 이들에서 아직 테스트하지 않았습니다.
+- 명령은 macOS, Linux, WSL 셸 기준입니다.
+- 검증기는 이름이 코드와 맞는지 검사합니다. 설명이 잘 쓴 설명인지는 판단하지 못하고, 그것은 여전히 에이전트의 몫입니다.
+
+## 브라우저 앱 (이전 버전)
+
+에이전트 스킬 전에 Ropeman은 브라우저 앱이었고, 지금도 ropeman.dev에서 설치 없이 쓸 수 있습니다. 폴더나 GitHub 저장소를 열거나, `ropeman.json`을 엽니다.
+
+### 개요
+
+브라우저 앱은 브라우저에서 코드베이스를 파싱하고, AI 모델에게 파일을 역할별로 묶어 달라고 요청합니다. 메인 캔버스에는 그 묶음과 묶음 사이의 의존 관계가 나오므로, 파일 트리보다 아키텍처를 먼저 보게 됩니다. 파일 트리는 옆 패널에 있습니다. 데모 모드는 설치와 가입이 필요 없습니다.
 
 폴더를 열면 다이어그램이 나옵니다. 묶음을 더블클릭하면 그 안으로 드릴다운하고, AI가 그 묶음의 하위 구조를 요청 시점에 분석합니다.
 
-## 주요 기능
+### 주요 기능
 
 - 스켈레톤을 아키텍처 다이어그램으로 바꾸는 AI 분석
 - 어느 노드든 재귀적으로 드릴다운
-- 네 가지 AI 모드 (아래 설명)
+- 세 가지 AI 모드 (아래 설명)
 - 브라우저 안의 WASM AST 파싱. AI에는 스켈레톤만 갑니다
 - 14개 언어: Python, JavaScript, TypeScript, Go, Rust, Java, C, C++, Ruby, PHP, Swift, Kotlin, C#, Scala
 - 공개 GitHub 저장소를 clone 없이 URL로 불러오기
@@ -61,7 +94,47 @@ Ropeman은 브라우저에서 코드베이스를 파싱하고, AI에게 파일�
 - Cache API에 분석 결과를 저장해 세션이 바뀌어도 유지
 - Orama 기반 전문 검색
 
-## 기술 스택
+브라우저 앱은 파일을 최대 2,000개, 파일 하나당 500KB까지 읽습니다.
+
+### AI 모드
+
+브라우저 앱에는 AI 모드가 세 가지 있습니다.
+
+1. **데모**는 무료이고 설정이 필요 없습니다. 요청은 Ropeman 엣지 프록시를 거쳐 Google Gemini 무료 등급으로 가며, 프록시가 요청 횟수를 제한합니다. 무료 등급에서는 Google이 입력을 서비스 개선에 쓸 수 있습니다.
+2. **API 키 (BYOK)** 는 내 Google Gemini, Anthropic, OpenAI 키를 씁니다. 키는 브라우저(localStorage)에만 저장합니다. Gemini 요청은 Google로 바로 가고, Anthropic과 OpenAI 요청은 브라우저 제약 때문에 Ropeman 엣지 프록시를 거칩니다. 프록시는 키를 저장하지 않습니다.
+3. **브라우저 AI**는 web-llm으로 브라우저 안에서 WebGPU 모델을 돌립니다. 처음 한 번 모델을 내려받은 뒤에는 오프라인으로 분석합니다. 실험 기능입니다.
+
+**브리지 모드**는 이 세 모드에 들지 않습니다. 에이전트 스킬이 여는 페이지(https://ropeman.dev/bridge)이고, `ws://127.0.0.1:9800`으로 `ropeman serve`에 연결합니다. serve를 직접 켜려면 프로젝트 폴더에서 `ropeman serve --root .`를 실행하고, https://ropeman.dev/bridge를 열어 `~/.ropeman/bridge-token`의 토큰을 붙여 넣으세요. Safari를 쓰거나 브라우저가 연결을 막았다면 `--local`을 붙여 serve를 켜고, serve가 출력한 주소를 여세요. 옵션, 토큰, 보안 검사는 [bridge/README.md](bridge/README.md)에 있습니다.
+
+### 캐싱
+
+| 데이터           | 스토리지          | 키                 |
+| ---------------- | ----------------- | ------------------ |
+| 시맨틱 분석 결과 | Cache API         | `ropeman/semantic` |
+| 채팅 응답        | IndexedDB (Orama) | `ropeman-cache`    |
+| WebGPU 모델      | Cache API         | `webllm/*`         |
+
+### 단축키
+
+| 단축키         | 동작                        |
+| -------------- | --------------------------- |
+| `Ctrl+K`       | 검색                        |
+| `Ctrl+Shift+D` | 테마 전환                   |
+| `Ctrl+Shift+V` | 사이드바 전환 (파일/시맨틱) |
+| `Ctrl+B`       | 사이드바 열고 닫기          |
+| `Ctrl+W`       | 탭 닫기                     |
+| `Ctrl+\`       | 분할 뷰 켜고 끄기           |
+| `Esc`          | 모달 닫기                   |
+
+### 브라우저 요구사항
+
+- Chromium 계열 브라우저(Chrome, Edge)를 권장합니다. File System Access API를 온전히 지원합니다.
+- Firefox와 Safari에서는 폴더를 끌어다 놓는 방법으로만 읽을 수 있습니다.
+- 브라우저 AI 모드는 WebGPU를 지원하는 브라우저가 필요합니다.
+
+## 개발
+
+### 기술 스택
 
 | 영역            | 기술                               |
 | --------------- | ---------------------------------- |
@@ -76,7 +149,7 @@ Ropeman은 브라우저에서 코드베이스를 파싱하고, AI에게 파일�
 | 빌드            | Vite v6                            |
 | 배포            | Cloudflare Pages                   |
 
-## 시작하기
+### 시작하기
 
 ```bash
 git clone https://github.com/yoonsooc/ropeman.git
@@ -86,8 +159,6 @@ npm run dev
 ```
 
 [http://localhost:5173](http://localhost:5173)을 Chrome이나 Edge에서 여세요. 폴더 열기는 File System Access API를 쓰는데, 이 API를 온전히 지원하는 것은 Chromium 계열 브라우저뿐입니다.
-
-### 스크립트
 
 | 명령어                      | 설명                                            |
 | --------------------------- | ----------------------------------------------- |
@@ -104,17 +175,7 @@ npm run dev
 
 기여하기 전에 [CONTRIBUTING.md](CONTRIBUTING.md)(영어)에서 개발 환경과 PR에 필요한 것을, [AGENTS.md](AGENTS.md)(영어)에서 저장소 구조, 컨벤션, 테스트, ADR이 필요한 경우를 읽으세요. 코딩 에이전트도 AGENTS.md를 따릅니다.
 
-## AI 모드
-
-Ropeman에는 AI 모드가 세 가지 있습니다.
-
-1. **데모**는 무료이고 설정이 필요 없습니다. 요청은 Ropeman 엣지 프록시를 거쳐 Google Gemini 무료 등급으로 가며, 프록시가 요청 횟수를 제한합니다. 무료 등급에서는 Google이 입력을 서비스 개선에 쓸 수 있습니다.
-2. **API 키 (BYOK)** 는 내 Google Gemini, Anthropic, OpenAI 키를 씁니다. 키는 브라우저(localStorage)에만 저장합니다. Gemini 요청은 Google로 바로 가고, Anthropic과 OpenAI 요청은 브라우저 제약 때문에 Ropeman 엣지 프록시를 거칩니다. 프록시는 키를 저장하지 않습니다.
-3. **브라우저 AI**는 web-llm으로 브라우저 안에서 WebGPU 모델을 돌립니다. 처음 한 번 모델을 내려받은 뒤에는 오프라인으로 분석합니다. 실험 기능입니다.
-
-**브리지 모드**는 이 세 모드와 따로, 별도 페이지에서 씁니다. `ropeman serve`가 내 컴퓨터의 폴더 지도를 만들고, https://ropeman.dev/bridge 페이지가 `ws://127.0.0.1:9800`으로 serve에 연결합니다. 위쪽 단계는 코딩 에이전트가 이름을 붙입니다. 내가 여는 폴더의 부분에는 헤드리스 일꾼 CLI(`claude`, 또는 `--cli gemini`를 주면 `gemini`)가 이름을 붙입니다. 일꾼 CLI가 없으면 내가 다음 메시지를 보낼 때 에이전트가 이름을 붙입니다. 파일을 누르면 소스가 열립니다. 코드는 Ropeman 서버로 가지 않습니다. serve를 직접 켜려면 `npm install -g @ropeman/bridge@0.7.1`로 설치하고, 프로젝트 폴더에서 `ropeman serve --root .`를 실행하고, https://ropeman.dev/bridge를 열어 `~/.ropeman/bridge-token`의 토큰을 붙여 넣으세요. Safari를 쓰거나 브라우저가 연결을 막았다면 `--local`을 붙여 serve를 켜고, serve가 출력한 주소를 여세요. 옵션, 토큰, 보안 검사는 [bridge/README.md](bridge/README.md)에 있습니다.
-
-## 아키텍처
+### 아키텍처
 
 ```
 src/lib/
@@ -125,6 +186,10 @@ src/lib/
   types/        # TypeScript 인터페이스
   utils/        # 유틸리티 (언어 감지 등)
 
+bridge/         # @ropeman/bridge: ropeman serve, map, verify 명령
+packages/core/  # ropeman map이 쓰는 Node 추출 코어
+skill/          # 사용자가 설치하는 에이전트 스킬
+
 workers/
   src/          # Cloudflare Workers (proxy, demo, explore, share)
 
@@ -132,43 +197,13 @@ experiments/
   code-qa-eval/ # Python 검색 실험, 앱과 bridge에 들어가지 않음
 ```
 
-### 데이터 흐름
+브라우저 앱의 데이터 흐름:
 
 1. 사용자가 폴더를 엽니다 (File System Access API).
 2. Parser Worker(web-tree-sitter WASM)가 파일마다 AST 스켈레톤을 뽑습니다.
 3. AI 어댑터가 고른 AI 모드로 스켈레톤을 보냅니다.
 4. 응답을 시맨틱 노드와 엣지로 바꿔 SvelteFlow로 그립니다.
 5. Cache API에 결과를 저장해, 프로젝트를 다시 열면 AI 호출 없이 보여 줍니다.
-
-## 캐싱
-
-| 데이터           | 스토리지          | 키                 |
-| ---------------- | ----------------- | ------------------ |
-| 시맨틱 분석 결과 | Cache API         | `ropeman/semantic` |
-| 채팅 응답        | IndexedDB (Orama) | `ropeman-cache`    |
-| WebGPU 모델      | Cache API         | `webllm/*`         |
-
-## 단축키
-
-| 단축키         | 동작                        |
-| -------------- | --------------------------- |
-| `Ctrl+K`       | 검색                        |
-| `Ctrl+Shift+D` | 테마 전환                   |
-| `Ctrl+Shift+V` | 사이드바 전환 (파일/시맨틱) |
-| `Ctrl+B`       | 사이드바 열고 닫기          |
-| `Ctrl+W`       | 탭 닫기                     |
-| `Ctrl+\`       | 분할 뷰 켜고 끄기           |
-| `Esc`          | 모달 닫기                   |
-
-## 브라우저 요구사항
-
-- Chromium 계열 브라우저(Chrome, Edge)를 권장합니다. File System Access API를 온전히 지원합니다.
-- Firefox와 Safari에서는 폴더를 끌어다 놓는 방법으로만 읽을 수 있습니다.
-- 브라우저 AI 모드는 WebGPU를 지원하는 브라우저가 필요합니다.
-
-## 만드는 방식
-
-Ropeman은 메인테이너 한 명이 AI 코딩 에이전트와 함께 만듭니다. [.spec/](.spec/README.md)의 스프린트 기록에는 리뷰 보고서와, 리뷰가 무엇을 찾았고 지적을 어떻게 고쳤는지가 남아 있습니다. [docs/HARNESS-EVAL.md](docs/HARNESS-EVAL.md)는 에이전트가 일하는 규칙, hook, 검사를 평가하고, 그 뒤에 바뀐 것을 계속 적습니다.
 
 ## 기여와 보안
 

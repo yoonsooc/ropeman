@@ -2,11 +2,30 @@
 
 > Map a repository from your coding agent. Ropeman extracts every file, symbol and import without a model, your agent names the parts, and a verifier checks each name against the code.
 
-**Live**: [https://ropeman.dev](https://ropeman.dev)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/viewer-dark.png">
+  <img alt="The Ropeman viewer on the FastAPI repository: five named parts such as Framework core library and Documentation code examples, each with a file count, a one-line role and its key symbols" src="docs/images/viewer-light.png">
+</picture>
 
-[한국어](./README-KO.md)
+**Live**: [https://ropeman.dev](https://ropeman.dev) · [Gallery](https://ropeman.dev/explore) · [한국어](./README-KO.md)
 
-## Use it from your coding agent
+Ropeman is an agent skill that turns a repository into a map you can drill into. `ropeman map` extracts every file, symbol and import with tree-sitter, without a model. Your coding agent splits each folder into a few named parts, and a deterministic verifier checks every name against the code before the viewer shows it. In the viewer, click a part to go inside it and click a file to read its source.
+
+## How it works
+
+```mermaid
+flowchart LR
+  A["ropeman map<br/>files, symbols, imports<br/>(tree-sitter, no model)"] --> B["Your coding agent<br/>names parts and links"]
+  B --> C["Verifier<br/>checks names against the code"]
+  C -- "fails: the agent fixes it,<br/>or the level keeps folder names" --> B
+  C -- passes --> D["ropeman serve + viewer<br/>drill down, open source"]
+```
+
+![Drilling into the FastAPI map: the top level, then Framework core library, then Core app, routing and responses, then routing.py opens in the code viewer](docs/images/drilldown.gif)
+
+The FastAPI map from the [gallery](https://ropeman.dev/explore/fastapi), opened two levels down to a file.
+
+## Install and first run
 
 Install the `ropeman` command, then save the skill in the folder your agent loads skills from. Run the `curl` line for your agent:
 
@@ -25,34 +44,48 @@ curl --create-dirs -fsSLo ~/.cursor/skills/ropeman/SKILL.md https://raw.githubus
 
 Then ask your agent to "map this repo". It builds the map, names the top two levels, checks them, starts `ropeman serve` and gives you a `http://127.0.0.1:9800/bridge#token=…` address. Open it in your browser: click a folder to drill down, click a file to read its source. [The work folder](https://ropeman.dev/docs/en/getting-started#the-work-folder) shows which files the agent and `ropeman serve` keep, and which of them you can edit.
 
-The skill is tested with Claude Code. Codex, Gemini CLI and Cursor load skills from these folders according to their own documentation, but Ropeman has not been tested with them yet. For another agent, save the file as `ropeman/SKILL.md` in the folder that agent loads skills from. If your agent has no skill support, paste the text of `SKILL.md` into the conversation. The details are in [`skill/README.md`](skill/README.md). The commands are for macOS, Linux and WSL shells.
+For another agent, save the file as `ropeman/SKILL.md` in the folder that agent loads skills from. If your agent has no skill support, paste the text of `SKILL.md` into the conversation. The details are in [`skill/README.md`](skill/README.md).
 
-The browser app below stays available without an install: open a folder or a GitHub repository at ropeman.dev, or open a `ropeman.json`.
+## Design decisions
 
-## What makes it different
+- **No model reads your code to build the structure.** Tree-sitter extracts it, and the prompts carry paths, counts, symbol names and import counts, never function bodies or comments ([`skeletonExtractor.ts`](src/lib/services/skeletonExtractor.ts), [`naming.ts`](bridge/src/naming.ts)).
+- **The agent you already use names the map.** Deeper folders go to a worker CLI you have, or back to your agent, so this path needs no API key ([ADR-25](docs/adr/0025-agent-names-the-map.md)).
+- **Every name is checked against the code.** Each file sits in exactly one part, each key symbol is declared in its part, and the evidence for each link matches a relation in the code, down to the line. A level that fails keeps its folder names ([`mapVerifier.ts`](src/lib/services/mapVerifier.ts)).
+- **The map opens one folder level at a time.** A chain of folders that each hold a single folder collapses into one node ([ADR-30](docs/adr/0030-collapse-single-child-folder-chains.md)).
+- **Your source stays on your machine.** `ropeman serve` listens on `127.0.0.1` behind a token, Host and Origin checks, and can host the viewer itself, so the code never passes through Ropeman's servers ([ADR-23](docs/adr/0023-bridge-first-delivery.md), [`auth.ts`](bridge/src/auth.ts)).
 
-Each line links to the code or the decision record that backs it. [How Ropeman differs](https://ropeman.dev/docs/en/how-it-differs) explains each point in a paragraph.
+One `ropeman.json` is what the viewer draws, what `ropeman verify` checks, and what the gallery maps were made from ([ADR-24](docs/adr/0024-ropeman-map-format.md)). [How Ropeman differs](https://ropeman.dev/docs/en/how-it-differs) explains each point in a paragraph.
 
-- Tree-sitter extracts the structure without a model, and no prompt carries function bodies or comments. The skill's prompts carry paths, counts, symbol names and import counts ([`skeletonExtractor.ts`](src/lib/services/skeletonExtractor.ts), [`naming.ts`](bridge/src/naming.ts)). The skill has your agent open a source file only when paths and symbols leave a part's role unclear, and Ropeman never reads a real `.env` file ([`languageDetector.ts`](src/lib/utils/languageDetector.ts)).
-- Names are checked against the code. Each file must sit in exactly one part, each key symbol must be declared in its part, and the evidence for each link must match a relation in the code, down to the line. A level that fails keeps its folder names ([`mapVerifier.ts`](src/lib/services/mapVerifier.ts)).
-- The map opens one folder level at a time, and the coverage report counts every file and says why any file was skipped ([ADR-30](docs/adr/0030-collapse-single-child-folder-chains.md), [`coverage.ts`](src/lib/types/coverage.ts)).
-- The agent you already use names the map. Deeper folders go to a worker CLI you have, or back to your agent. Ropeman needs no API key on this path ([ADR-25](docs/adr/0025-agent-names-the-map.md)).
-- `ropeman serve` listens on `127.0.0.1` with a token and an Origin check, and your source does not pass through Ropeman's servers ([`auth.ts`](bridge/src/auth.ts)).
-- Node ids come from paths, so names survive a re-run of `ropeman map`, and serve extracts again when files change ([`mapSession.ts`](bridge/src/mapSession.ts)).
-- `ropeman map --input` reads a Graphify `graph.json` when you choose it. Ropeman never installs or runs Graphify ([ADR-28](docs/adr/0028-graph-file-as-chosen-input.md)).
-- One `ropeman.json` is what the viewer draws, what `ropeman verify` checks, and what the gallery maps were made from ([ADR-24](docs/adr/0024-ropeman-map-format.md)).
+## How it is built
 
-## Overview
+One maintainer builds Ropeman with AI coding agents, inside written rules, git hooks and reviews:
 
-Ropeman parses a codebase in the browser and asks an AI to group its files by role. The main canvas shows those groups and the dependencies between them, so you see the architecture before the file tree, which stays in a side panel. Demo mode needs no install and no account.
+- [AGENTS.md](AGENTS.md) holds the rules every agent reads: layout, conventions, tests, and when a change needs a decision record.
+- Git hooks run lint and formatting, block a commit that changes a service or store without its test, and check commits for private terms before they are pushed.
+- Each unit of work is committed, reviewed by a different model from the one that wrote it, and fixed in a separate commit. The review reports are in [.spec/reviews/](.spec/reviews/) (Korean), and [.spec/README.md](.spec/README.md) is the way in.
+- [docs/HARNESS-EVAL.md](docs/HARNESS-EVAL.md) (Korean) evaluates these rules, hooks and checks, and tracks what has changed since.
+
+## Limits
+
+- The skill is tested with Claude Code only. Codex, Gemini CLI and Cursor load skills from the folders above according to their own documentation, but Ropeman has not been tested with them.
+- The commands are for macOS, Linux and WSL shells.
+- The verifier checks that names agree with the code. It cannot tell whether a description is a good one; that is still the agent's judgment.
+
+## Browser app (earlier version)
+
+Before the agent skill, Ropeman was a browser app, and it stays available at ropeman.dev without an install: open a folder or a GitHub repository, or open a `ropeman.json`.
+
+### Overview
+
+The browser app parses a codebase in the browser and asks an AI model to group its files by role. The main canvas shows those groups and the dependencies between them, so you see the architecture before the file tree, which stays in a side panel. Demo mode needs no install and no account.
 
 Open a folder and you get a diagram. Double-click a group to drill down, and the AI analyzes that group's inner structure on request.
 
-## Features
+### Features
 
 - AI analysis that turns the skeleton into an architecture diagram
 - Recursive drill-down into any node
-- Four AI modes, described below
+- Three AI modes, described below
 - WASM AST parsing in the browser, so only skeletons reach the AI
 - 14 languages: Python, JavaScript, TypeScript, Go, Rust, Java, C, C++, Ruby, PHP, Swift, Kotlin, C# and Scala
 - Public GitHub repositories load by URL, without a clone
@@ -61,7 +94,47 @@ Open a folder and you get a diagram. Double-click a group to drill down, and the
 - Analysis cache in the Cache API, kept across sessions
 - Full-text and semantic search with Orama
 
-## Tech Stack
+The browser app reads at most 2,000 files of up to 500 KB each.
+
+### AI modes
+
+The browser app has three AI modes:
+
+1. **Demo** is free and needs no setup. Requests go through Ropeman's edge proxy, which rate-limits them, to the Google Gemini free tier. Google may use free-tier inputs to improve its products.
+2. **API Key (BYOK)** uses your own Google Gemini, Anthropic or OpenAI key. The key stays in the browser (localStorage). Gemini requests go straight to Google. Anthropic and OpenAI requests pass through Ropeman's edge proxy because of browser restrictions, and the proxy does not store keys.
+3. **Browser AI** runs a model in the browser with WebGPU through web-llm. After the one-time model download, analysis runs offline. This mode is experimental.
+
+**Bridge mode** is not one of these modes. It is the page the agent skill opens, at https://ropeman.dev/bridge, connected to `ropeman serve` over `ws://127.0.0.1:9800`. To start serve yourself, run `ropeman serve --root .` in the project folder, open https://ropeman.dev/bridge, and paste the token from `~/.ropeman/bridge-token`. In Safari, or if the browser blocked the connection, start serve with `--local` and open the address it prints. [bridge/README.md](bridge/README.md) covers the flags, the token and the security checks.
+
+### Caching
+
+| Data              | Storage           | Key                |
+| ----------------- | ----------------- | ------------------ |
+| Semantic analysis | Cache API         | `ropeman/semantic` |
+| Chat responses    | IndexedDB (Orama) | `ropeman-cache`    |
+| WebGPU models     | Cache API         | `webllm/*`         |
+
+### Keyboard shortcuts
+
+| Shortcut       | Action                            |
+| -------------- | --------------------------------- |
+| `Ctrl+K`       | Search                            |
+| `Ctrl+Shift+D` | Toggle theme                      |
+| `Ctrl+Shift+V` | Toggle sidebar (Files / Semantic) |
+| `Ctrl+B`       | Toggle sidebar                    |
+| `Ctrl+W`       | Close tab                         |
+| `Ctrl+\`       | Toggle split view                 |
+| `Esc`          | Close modal                       |
+
+### Browser requirements
+
+- A Chromium browser (Chrome, Edge) supports the full File System Access API and is recommended.
+- Firefox and Safari can only read a folder through drag and drop.
+- Browser AI mode needs a browser with WebGPU.
+
+## Development
+
+### Tech stack
 
 | Area            | Technology                         |
 | --------------- | ---------------------------------- |
@@ -76,7 +149,7 @@ Open a folder and you get a diagram. Double-click a group to drill down, and the
 | Build           | Vite v6                            |
 | Deploy          | Cloudflare Pages                   |
 
-## Getting Started
+### Getting started
 
 ```bash
 git clone https://github.com/yoonsooc/ropeman.git
@@ -86,8 +159,6 @@ npm run dev
 ```
 
 Open [http://localhost:5173](http://localhost:5173) in Chrome or Edge. Folder picking uses the File System Access API, which only Chromium browsers support in full.
-
-### Scripts
 
 | Command                     | Description                                             |
 | --------------------------- | ------------------------------------------------------- |
@@ -104,17 +175,7 @@ Open [http://localhost:5173](http://localhost:5173) in Chrome or Edge. Folder pi
 
 Before you contribute, read [CONTRIBUTING.md](CONTRIBUTING.md) for setup and what a pull request needs, and [AGENTS.md](AGENTS.md) for the repository layout, conventions, tests, and when a change needs an ADR. Coding agents read AGENTS.md too.
 
-## AI Modes
-
-Ropeman has three AI modes:
-
-1. **Demo** is free and needs no setup. Requests go through Ropeman's edge proxy, which rate-limits them, to the Google Gemini free tier. Google may use free-tier inputs to improve its products.
-2. **API Key (BYOK)** uses your own Google Gemini, Anthropic or OpenAI key. The key stays in the browser (localStorage). Gemini requests go straight to Google. Anthropic and OpenAI requests pass through Ropeman's edge proxy because of browser restrictions, and the proxy does not store keys.
-3. **Browser AI** runs a model in the browser with WebGPU through web-llm. After the one-time model download, analysis runs offline. This mode is experimental.
-
-**Bridge mode** runs outside these modes, on its own page. `ropeman serve` maps a folder on your machine, and https://ropeman.dev/bridge connects to it over `ws://127.0.0.1:9800`. Your coding agent names the top levels. A headless worker CLI (`claude`, or `gemini` with `--cli gemini`) names the parts of each folder you open. Without a worker CLI, your agent names them on your next message. Click a file to open its source. Your code does not go to Ropeman's servers. To start serve yourself, install it with `npm install -g @ropeman/bridge@0.7.1`, run `ropeman serve --root .` in the project folder, open https://ropeman.dev/bridge, and paste the token from `~/.ropeman/bridge-token`. In Safari, or if the browser blocked the connection, start serve with `--local` and open the address it prints. [bridge/README.md](bridge/README.md) covers the flags, the token and the security checks.
-
-## Architecture
+### Architecture
 
 ```
 src/lib/
@@ -125,6 +186,10 @@ src/lib/
   types/        # TypeScript interfaces
   utils/        # Utilities (language detection, etc.)
 
+bridge/         # @ropeman/bridge: the ropeman serve, map and verify commands
+packages/core/  # Node extraction core used by ropeman map
+skill/          # The agent skill users install
+
 workers/
   src/          # Cloudflare Workers (proxy, demo, explore, share)
 
@@ -132,43 +197,13 @@ experiments/
   code-qa-eval/ # Python retrieval experiment, not part of the app or bridge
 ```
 
-### Data Flow
+The browser app's data flow:
 
 1. User drops a folder (File System Access API)
 2. Parser Worker (web-tree-sitter WASM) extracts AST skeletons per file
 3. AI adapter sends skeletons to the selected AI track
 4. Response is parsed into semantic nodes/edges and rendered via SvelteFlow
 5. The Cache API keeps results, so reopening a project skips the AI call
-
-## Caching
-
-| Data              | Storage           | Key                |
-| ----------------- | ----------------- | ------------------ |
-| Semantic analysis | Cache API         | `ropeman/semantic` |
-| Chat responses    | IndexedDB (Orama) | `ropeman-cache`    |
-| WebGPU models     | Cache API         | `webllm/*`         |
-
-## Keyboard Shortcuts
-
-| Shortcut       | Action                            |
-| -------------- | --------------------------------- |
-| `Ctrl+K`       | Search                            |
-| `Ctrl+Shift+D` | Toggle theme                      |
-| `Ctrl+Shift+V` | Toggle sidebar (Files / Semantic) |
-| `Ctrl+B`       | Toggle sidebar                    |
-| `Ctrl+W`       | Close tab                         |
-| `Ctrl+\`       | Toggle split view                 |
-| `Esc`          | Close modal                       |
-
-## Browser Requirements
-
-- A Chromium browser (Chrome, Edge) supports the full File System Access API and is recommended.
-- Firefox and Safari can only read a folder through drag and drop.
-- Browser AI mode needs a browser with WebGPU.
-
-## How it is built
-
-One maintainer builds Ropeman with AI coding agents. The sprint records in [.spec/](.spec/README.md) (Korean) keep the review reports, what each review found, and how each finding was fixed. [docs/HARNESS-EVAL.md](docs/HARNESS-EVAL.md) (Korean) evaluates the rules, hooks, and checks the agents work within, and tracks what has changed since.
 
 ## Contributing and security
 
