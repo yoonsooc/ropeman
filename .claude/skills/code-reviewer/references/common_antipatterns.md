@@ -485,3 +485,10 @@ SH — Share  (신규)
 **원인**: "둘 다 우리 저장소에서 나오니 같은 판이다"라는 가정. 스킬은 커밋마다 바뀌고 패키지는 릴리스마다 바뀐다
 **해결**: 스킬 주소는 릴리스 태그(`bridge-v<버전>`)로, 설치 명령은 같은 버전(`@ropeman/bridge@<버전>`)으로 고정한다. `bridge/test/releasePin.test.ts`가 `bridge/package.json`의 버전과 안내 문서, UI, SKILL.md 1단계의 태그와 설치 명령이 모두 같은지 본다. 태그는 병합 커밋에 붙인 뒤 npm에 올린다
 **관련 스프린트**: 2026-11-13-01 (#83)
+
+## AP-30: 모델 출력을 마크다운으로 바꿔 거르지 않고 `{@html}`로 넣는다
+
+**증상**: 채팅 팝업(`ChatMessage.svelte`)이 모델 답변을 `marked.parse`로 HTML로 바꿔 `{@html}`로 넣었다. 답변에 `<img src=x onerror=…>`가 있으면 ropeman.dev 출처에서 스크립트가 돌고, 같은 출처의 localStorage에 있는 API 키를 읽을 수 있었다(AP-26). `[x](javascript:…)` 링크도 그대로 `href`가 됐다. 답변은 응답 캐시(IndexedDB)에 남아 다시 열어도 같았다
+**원인**: "모델이 쓴 글이니 사용자 입력이 아니다"라는 가정. 모델 답변은 분석한 코드 속 지시(간접 프롬프트 인젝션)로 바뀔 수 있는 외부 입력이다(OWASP LLM Top 10의 Improper Output Handling). marked는 v5부터 HTML을 거르지 않는다. 링크 주소에 남은 문자 참조(`&#106;avascript:`)는 스킴 검사를 지나도 브라우저가 풀어 실행한다
+**해결**: 채팅 렌더링은 한 함수(`src/lib/utils/chatMarkdown.ts`의 `renderChatMarkdown`)로만 한다. 전역 `marked` 대신 별도 `Marked` 인스턴스에서 `html`·`tag` 토크나이저를 꺼 HTML을 아예 토큰으로 만들지 않는다. 렌더러에서 escape하는 것으로는 늦다: 인라인 `<code>`·`<kbd>`·`<pre>`·`<script>`가 lexer를 raw 상태로 바꿔, 뒤따르는 닫히지 않은 `<img …`가 escape 없이 나온다(1차 리뷰 C1). 링크는 `http:`, `https:`, `mailto:`로 문자 그대로 시작하거나 `:`와 `&`가 없는 상대 주소만 남기고, 이미지는 불러오지 않고 대체 텍스트만 보인다(클릭 없이 요청이 나가므로). 테스트는 닫힌 태그와 닫히지 않은 태그, `javascript:`·`data:`·문자 참조로 숨긴 스킴, 참조형 링크, 이미지 주소를 넣고 실행되는 태그와 주소가 없는지 본다
+**관련 스프린트**: 2026-12-18-01

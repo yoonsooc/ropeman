@@ -9,7 +9,11 @@ describe('renderChatMarkdown', () => {
 		['block HTML', '<img src=x onerror=alert(1)>'],
 		['inline HTML', 'See <script>alert(1)</script> here'],
 		['an HTML block after text', 'Answer:\n\n<iframe src="https://evil.example"></iframe>'],
-		['an SVG handler', '<svg onload=alert(1)>']
+		['an SVG handler', '<svg onload=alert(1)>'],
+		['an unclosed tag after an inline <code>', 'x <code><img src=x onerror=alert(1)//'],
+		['an unclosed tag after an inline <kbd>', 'x <kbd> <svg onload=alert(1) x'],
+		['an unclosed tag after an inline <pre>', 'x <pre> <img src=x onerror=alert(1)//'],
+		['an unclosed tag after an inline <script>', 'x <script> <img src=x onerror=alert(1)//']
 	])('shows %s from a model answer as text', (_, answer) => {
 		// Act
 		const html = renderChatMarkdown(answer);
@@ -77,11 +81,31 @@ describe('renderChatMarkdown', () => {
 		expect(html).toContain('href="./README.md"');
 	});
 
-	it('keeps an image with an https URL', () => {
+	it('shows an image as its alt text so nothing loads without a click', () => {
 		// Act
-		const html = renderChatMarkdown('![diagram](https://ropeman.dev/og.png)');
+		const html = renderChatMarkdown('![diagram](https://attacker.example/p?d=secret)');
 
 		// Assert
-		expect(html).toContain('<img src="https://ropeman.dev/og.png" alt="diagram">');
+		expect(html).toContain('diagram');
+		expect(html).not.toContain('attacker.example');
+	});
+
+	it('drops a relative URL with an ampersand, the price of refusing character references', () => {
+		// Act
+		const html = renderChatMarkdown('[page](./a?x=1&y=2) and [site](https://a.example/?x=1&y=2)');
+
+		// Assert
+		expect(html).not.toContain('href="./a');
+		expect(html).toContain('href="https://a.example/?x=1&amp;y=2"');
+	});
+
+	it('keeps autolinks and plain angle brackets once HTML is off', () => {
+		// Act
+		const html = renderChatMarkdown('<https://ropeman.dev> and www.ropeman.dev, 1 < 2 &amp; done');
+
+		// Assert
+		expect(html).toContain('<a href="https://ropeman.dev">https://ropeman.dev</a>');
+		expect(html).toContain('href="http://www.ropeman.dev"');
+		expect(html).toContain('1 &lt; 2 &amp; done');
 	});
 });
