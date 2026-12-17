@@ -7,7 +7,9 @@
   <img alt="The Ropeman viewer on the FastAPI repository: five named parts such as Framework core library and Documentation code examples, each with a file count, a one-line role and, where it has them, key symbols" src="docs/images/viewer-light.png">
 </picture>
 
-**Live**: [https://ropeman.dev](https://ropeman.dev) · [Gallery](https://ropeman.dev/explore) · [한국어](./README-KO.md)
+**Live**: [https://ropeman.dev](https://ropeman.dev) ([Gallery](https://ropeman.dev/explore))
+
+[한국어](./README-KO.md)
 
 Ropeman is an agent skill that turns a repository into a map you can drill into. `ropeman map` extracts every file, symbol and import with tree-sitter, without a model. Ropeman splits each folder into its subfolders and the files directly in it, your coding agent names each part, and a deterministic verifier checks every name against the code before the viewer shows it. In the viewer, click a part to go inside it and click a file to read its source.
 
@@ -58,25 +60,25 @@ For another agent, save the file as `ropeman/SKILL.md` in the folder that agent 
 ## Design decisions
 
 - **No model reads your code to build the structure.**
-  - Tree-sitter extracts it, and the prompts carry paths, counts, symbol names and import counts, never function bodies or comments ([`skeletonExtractor.ts`](src/lib/services/skeletonExtractor.ts), [`naming.ts`](bridge/src/naming.ts)).
+  - Tree-sitter extracts it, and the prompts carry paths, counts, symbol names and import counts, never function bodies or comments.
   - Your agent opens a source file only when paths and symbols leave a part's role unclear.
-  - Ropeman never reads a real `.env` file ([`languageDetector.ts`](src/lib/utils/languageDetector.ts)).
+  - Ropeman never reads a real `.env` file.
 - **The agent you already use names the map.**
   - Deeper folders go to a worker CLI you have, or back to your agent.
-  - This path needs no API key ([ADR-25](docs/adr/0025-agent-names-the-map.md)).
+  - This path needs no API key.
 - **Every name is checked against the code.**
   - Each file sits in exactly one part.
   - Each key symbol is declared in its part.
   - The evidence for each link matches a relation in the code, down to the line.
-  - A level that fails keeps its folder names ([`mapVerifier.ts`](src/lib/services/mapVerifier.ts)).
+  - A level that fails keeps its folder names.
 - **The map opens one folder level at a time.**
-  - A chain of folders that each hold a single folder collapses into one node ([ADR-30](docs/adr/0030-collapse-single-child-folder-chains.md)).
-  - The coverage report counts every file and says why any file was skipped ([`coverage.ts`](src/lib/types/coverage.ts)).
+  - A chain of folders that each hold a single folder collapses into one node.
+  - The coverage report counts every file and says why any file was skipped.
 - **Your source does not pass through Ropeman's servers.**
-  - `ropeman serve` listens on `127.0.0.1` behind a token, Host and Origin checks ([`auth.ts`](bridge/src/auth.ts)).
-  - It can also host the viewer itself, for Safari and for browsers that block the connection ([ADR-23](docs/adr/0023-bridge-first-delivery.md)).
+  - `ropeman serve` listens on `127.0.0.1` behind a token, Host and Origin checks.
+  - It can also host the viewer itself, for Safari and for browsers that block the connection.
 
-One `ropeman.json` is what the viewer draws, what `ropeman verify` checks, and what the gallery maps were made from ([ADR-24](docs/adr/0024-ropeman-map-format.md)). [How Ropeman differs](https://ropeman.dev/docs/en/how-it-differs) explains each point in a paragraph.
+One `ropeman.json` is what the viewer draws, what `ropeman verify` checks, and what the gallery maps were made from. [How Ropeman differs](https://ropeman.dev/docs/en/how-it-differs) explains each point in a paragraph.
 
 <br>
 
@@ -213,7 +215,7 @@ Open [http://localhost:5173](http://localhost:5173) in Chrome or Edge. Folder pi
 | `npm run deploy:edge:demo`  | Deploy edge demo Worker                                 |
 | `npm run deploy:edge:proxy` | Deploy edge proxy Worker                                |
 
-Before you contribute, read [CONTRIBUTING.md](CONTRIBUTING.md) for setup and what a pull request needs, and [AGENTS.md](AGENTS.md) for the repository layout, conventions, tests, and when a change needs an ADR. Coding agents read AGENTS.md too.
+Before you contribute, read [CONTRIBUTING.md](CONTRIBUTING.md) for setup and what a pull request needs, and [AGENTS.md](AGENTS.md) for the repository layout, conventions and tests. Coding agents read AGENTS.md too.
 
 ### Architecture
 
