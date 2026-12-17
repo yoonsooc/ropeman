@@ -15,11 +15,11 @@ Ropeman is an agent skill that turns a repository into a map you can drill into.
 
 ```mermaid
 flowchart LR
-  A["ropeman map<br/>files, symbols, imports, parts<br/>(tree-sitter, no model)"] --> B["Your coding agent<br/>names each part"]
-  B --> C["Verifier<br/>checks names against the code"]
-  C -- "fails: fix and run again" --> B
-  C -- "passes" --> D["ropeman serve + viewer<br/>drill down, open source"]
-  C -- "still fails after two fixes:<br/>the level shows folder names" --> D
+  A["ropeman map<br/>files, symbols, imports<br/>(no model)"] --> B["Your agent<br/>names each part"]
+  B --> C["Verifier<br/>checks the names"]
+  C -- "fails: fix" --> B
+  C -- "passes" --> D["Viewer<br/>drill down, read source"]
+  C -- "fails twice:<br/>folder names" --> D
 ```
 
 ![Drilling into the FastAPI map: the top level, then Framework core library, then Core app, routing and responses, then routing.py opens in the code viewer](docs/images/drilldown.gif)

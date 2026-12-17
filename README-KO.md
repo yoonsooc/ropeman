@@ -15,11 +15,11 @@ Ropeman은 저장소를 드릴다운할 수 있는 지도로 바꾸는 에이전
 
 ```mermaid
 flowchart LR
-  A["ropeman map<br/>파일, 심볼, import, 부분<br/>(tree-sitter, 모델 없음)"] --> B["코딩 에이전트<br/>부분마다 이름 붙이기"]
-  B --> C["검증기<br/>이름을 코드와 대조"]
-  C -- "실패: 고쳐서 다시 실행" --> B
-  C -- "통과" --> D["ropeman serve + 뷰어<br/>드릴다운, 소스 보기"]
-  C -- "두 번 고쳐도 실패:<br/>그 단계는 폴더 이름으로 표시" --> D
+  A["ropeman map<br/>파일, 심볼, import<br/>(모델 없음)"] --> B["에이전트<br/>부분마다 이름"]
+  B --> C["검증기<br/>이름 검사"]
+  C -- "실패: 고침" --> B
+  C -- "통과" --> D["뷰어<br/>드릴다운, 소스 보기"]
+  C -- "두 번 실패:<br/>폴더 이름" --> D
 ```
 
 ![FastAPI 지도를 드릴다운하는 모습. 최상위에서 Framework core library, Core app, routing and responses로 들어간 뒤 routing.py가 코드 뷰어에 열린다](docs/images/drilldown.gif)
