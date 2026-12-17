@@ -3,20 +3,14 @@
 	import { selectionStore } from '$lib/stores/selectionStore.svelte';
 	import { projectStore } from '$lib/stores/projectStore.svelte';
 	import type { ChatMessage } from '$lib/stores/chatStore.svelte';
-	import { marked } from 'marked';
+	import { renderChatMarkdown } from '$lib/utils/chatMarkdown';
 
 	let { message }: { message: ChatMessage } = $props();
-
-	// Configure marked for safe rendering
-	marked.setOptions({
-		breaks: true,
-		gfm: true
-	});
 
 	function renderContent(text: string): string {
 		if (!text) return '';
 		try {
-			return marked.parse(text) as string;
+			return renderChatMarkdown(text);
 		} catch {
 			// Fallback to basic escaping
 			return text
