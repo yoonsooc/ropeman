@@ -2,13 +2,15 @@
 
 Retrieval evaluation for the `agent` service in `src/agent/`.
 
-| file            | what                                                                                                  |
-| --------------- | ----------------------------------------------------------------------------------------------------- |
-| `swe_qa.py`     | builds `goldset.jsonl` from SWE-QA (needs `.data/swe-qa/*.jsonl` and the repos in `.data/repos/`)     |
-| `goldset.jsonl` | 96 questions with expected files resolved at the pinned commits                                       |
-| `run.py`        | runs BM25, vector and hybrid retrieval, prints Recall@5, Hit@5, MRR@10 and paired bootstrap intervals |
-| `results/`      | per-question output of the last run                                                                   |
-| `reports/`      | write-ups (`W1.md`)                                                                                   |
+| file              | what                                                                                                     |
+| ----------------- | -------------------------------------------------------------------------------------------------------- |
+| `swe_qa.py`       | builds `goldset.jsonl` from SWE-QA (needs `.data/swe-qa/*.jsonl` and the repos in `.data/repos/`)        |
+| `goldset.jsonl`   | 96 questions with expected files resolved at the pinned commits                                          |
+| `run.py`          | runs BM25, vector and hybrid retrieval, prints Recall@5, Hit@5, MRR@10 and paired bootstrap intervals    |
+| `w1_1.py`         | W1.1: BM25 without field labels, and file-level folding of chunk ranks (`--prereg eval/reports/W1.1.md`) |
+| `w1_1_posthoc.py` | W1.1 post-hoc check: hybrid vs vector at equal file counts, from saved rankings                          |
+| `results/`        | per-question output of the last run                                                                      |
+| `reports/`        | write-ups (`W1.md`, `W1.1.md`)                                                                           |
 
 Setup, from `experiments/code-qa-eval/`:
 
