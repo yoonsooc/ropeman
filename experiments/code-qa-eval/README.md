@@ -32,3 +32,5 @@ SWE-QA questions for requests and flask (95 scored), file-level gold, local embe
 | hybrid (RRF) | 0.661    | 0.916 | 0.862  |
 
 Recall@5 differences are within noise (all 95% paired-bootstrap intervals include 0). Vector and hybrid rank the first relevant file higher than BM25 (MRR intervals exclude 0). Hybrid did not beat vector alone.
+
+W1.1 ([`eval/reports/W1.1.md`](eval/reports/W1.1.md)): scored by file instead of by chunk, hybrid leads vector on Recall@5 (+0.050, 95% CI [+0.018, +0.084]), but the lead disappears when both get the same number of files (+0.009, [−0.024, +0.041]). Removing field labels from the BM25 text did not help.
