@@ -15,10 +15,10 @@
 		"test": "vitest run"
 	},
 	"devDependencies": {
-		"@cloudflare/vitest-plugin": "^1.11.1",
-		"@types/node": "^22.20.7",
+		"@cloudflare/vitest-plugin": "^1.12.1",
+		"@types/node": "^22.20.8",
 		"typescript": "^6.0.3",
 		"vitest": "^5.1.2",
-		"wrangler": "^4.172.1"
+		"wrangler": "^4.175.0"
 	}
 }
